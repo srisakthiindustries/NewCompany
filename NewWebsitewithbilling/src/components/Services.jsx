@@ -1,7 +1,10 @@
 import React, { useState } from 'react';
-import { ArrowUpRight, CheckCircle, SlidersHorizontal, Info, Shield, X } from 'lucide-react';
+import { X } from 'lucide-react';
+
+import { useCopy } from './WebsiteCopy';
 
 export default function Services({ services = [], onOpenQuote }) {
+  const copy=useCopy("Services");
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [activeModalItem, setActiveModalItem] = useState(null);
 
@@ -12,44 +15,34 @@ export default function Services({ services = [], onOpenQuote }) {
     : services.filter(s => s.category === selectedCategory);
 
   return (
-    <section id="services" className="py-24 bg-steel-950 relative">
-      <div className="max-w-7xl mx-auto px-4 sm:px-8">
+    <section id="services" className="industrial-services py-16 sm:py-20 relative">
+      <div className="industrial-container">
         {/* Section Header */}
         <div className="flex flex-col md:flex-row md:items-end justify-between mb-12">
           <div className="space-y-3">
-            <div className="inline-flex items-center space-x-2 text-xs font-mono font-semibold uppercase tracking-wider text-brand-orange bg-brand-orange/10 px-3 py-1 rounded-full border border-brand-orange/20">
-              <span>Manufacturing Capabilities</span>
-            </div>
-            <h2 className="text-3xl sm:text-4xl font-extrabold text-white tracking-tight">
-              Precision Engineering Services & Products
-            </h2>
-            <p className="text-slate-400 text-sm sm:text-base max-w-2xl">
-              Turnkey machining, mass job-work production, stamping, and metallurgical surface treatment conforming to IATF 16949 standards.
-            </p>
+            <p className="industrial-kicker">{copy.manufacturing_capabilities}</p>
+            <h2 className="industrial-section-title">{copy.precision_engineering_services_products}</h2>
+            <p className="industrial-section-description max-w-2xl">{copy.turnkey_machining_mass_job_work}</p>
           </div>
 
           <div className="mt-6 md:mt-0">
             <button
               onClick={onOpenQuote}
-              className="inline-flex items-center space-x-2 px-5 py-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-brand-orange hover:text-white border border-brand-orange/40 text-sm font-bold transition-all"
+              className="industrial-button industrial-button-primary whitespace-nowrap"
             >
-              <span>Submit Custom Blueprint</span>
-              <ArrowUpRight className="w-4 h-4" />
+              <span>{copy.submit_custom_blueprint}</span>
             </button>
           </div>
         </div>
 
         {/* Category Filter Pills */}
-        <div className="flex items-center space-x-2 overflow-x-auto pb-4 mb-8 scrollbar-none">
+        <div className="industrial-filters">
           {categories.map((cat) => (
             <button
               key={cat}
               onClick={() => setSelectedCategory(cat)}
-              className={`px-4 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition-all ${
-                selectedCategory === cat
-                  ? 'bg-brand-orange text-white shadow-lg shadow-brand-orange/25'
-                  : 'bg-slate-900/80 text-slate-400 hover:text-white hover:bg-slate-800 border border-slate-800'
-              }`}
+              className="industrial-filter"
+              aria-pressed={selectedCategory === cat}
             >
               {cat}
             </button>
@@ -71,42 +64,42 @@ export default function Services({ services = [], onOpenQuote }) {
             return (
               <div
                 key={item.id}
-                className="glass-card rounded-2xl overflow-hidden flex flex-col justify-between group"
+                className="industrial-service-card overflow-hidden flex flex-col justify-between group"
               >
                 <div>
                   {/* Image Banner */}
                   <div className="relative h-48 w-full overflow-hidden bg-slate-950">
                     <img
-                      src={item.image_url || '/assets/backgroundcnc.jpg'}
+                      src={item.image_url}
                       alt={item.title}
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 filter brightness-90"
                       onError={(e) => {
                         e.target.onerror = null;
-                        e.target.src = '/assets/backgroundcnc.jpg';
+                        e.target.hidden=true;
                       }}
                     />
                     <div className="absolute inset-0 bg-gradient-to-t from-steel-900 via-transparent to-transparent"></div>
-                    <span className="absolute top-3 left-3 text-[11px] font-mono font-bold uppercase tracking-wider bg-slate-950/85 backdrop-blur-md px-2.5 py-1 rounded-md text-brand-orange border border-brand-orange/30">
+                    <span className="industrial-tag absolute top-3 left-3 text-xs font-bold uppercase tracking-wider px-2.5 py-1">
                       {item.category}
                     </span>
                   </div>
 
                   {/* Card Content */}
                   <div className="p-6 space-y-3">
-                    <h3 className="text-xl font-bold text-white group-hover:text-brand-orange transition-colors">
+                    <h3 className="text-xl font-bold">
                       {item.title}
                     </h3>
-                    <p className="text-xs text-slate-300 line-clamp-2 leading-relaxed">
+                    <p className="line-clamp-2 leading-relaxed">
                       {item.summary || item.description}
                     </p>
 
                     {/* Quick Specs Snippet */}
                     {specs.length > 0 && (
-                      <div className="pt-2 border-t border-slate-800/80 space-y-1.5">
+                      <div className="industrial-spec pt-2 border-t space-y-1.5">
                         {specs.slice(0, 3).map((s, idx) => (
                           <div key={idx} className="flex justify-between items-center text-[11px]">
-                            <span className="text-slate-400 font-mono">{s.label}:</span>
-                            <span className="text-slate-200 font-medium truncate max-w-[180px]">{s.value}</span>
+                            <span>{s.label}:</span>
+                            <span className="font-semibold truncate max-w-[180px]">{s.value}</span>
                           </div>
                         ))}
                       </div>
@@ -118,16 +111,13 @@ export default function Services({ services = [], onOpenQuote }) {
                 <div className="p-6 pt-0 flex items-center justify-between gap-3">
                   <button
                     onClick={() => setActiveModalItem(item)}
-                    className="flex-1 py-2 text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg transition-colors text-center"
-                  >
-                    Specifications
-                  </button>
+                    className="industrial-filter flex-1"
+                  >{copy.specifications}</button>
                   <button
                     onClick={onOpenQuote}
-                    className="flex-1 py-2 text-xs font-bold bg-brand-orange hover:bg-brand-darkOrange text-white rounded-lg transition-all text-center flex items-center justify-center space-x-1"
+                    className="industrial-button industrial-button-primary flex-1 px-2"
                   >
-                    <span>Request Quote</span>
-                    <ArrowUpRight className="w-3.5 h-3.5" />
+                    <span>{copy.request_quote}</span>
                   </button>
                 </div>
               </div>
@@ -142,6 +132,7 @@ export default function Services({ services = [], onOpenQuote }) {
           <div className="relative w-full max-w-2xl bg-steel-900 border border-slate-700 rounded-2xl p-6 sm:p-8 shadow-2xl overflow-y-auto max-h-[90vh]">
             <button
               onClick={() => setActiveModalItem(null)}
+              aria-label="Close specifications"
               className="absolute top-5 right-5 p-2 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800"
             >
               <X className="w-5 h-5" />
@@ -159,9 +150,7 @@ export default function Services({ services = [], onOpenQuote }) {
             </p>
 
             <div className="bg-steel-950 rounded-xl p-4 border border-slate-800 mb-6">
-              <h4 className="text-xs font-mono uppercase tracking-wider text-slate-400 mb-3">
-                Technical Specifications & Standards
-              </h4>
+              <h4 className="text-xs font-mono uppercase tracking-wider text-slate-400 mb-3">{copy.technical_specifications_standards}</h4>
               <div className="space-y-2">
                 {(() => {
                   let specs = [];
@@ -173,7 +162,7 @@ export default function Services({ services = [], onOpenQuote }) {
                     specs = [];
                   }
                   if (specs.length === 0) {
-                    return <div className="text-xs text-slate-500 italic">No specific specifications added. Contact our engineering desk.</div>;
+                    return <div className="text-xs text-slate-500 italic">{copy.no_specific_specifications_added_contact}</div>;
                   }
                   return specs.map((s, idx) => (
                     <div key={idx} className="flex justify-between py-1 border-b border-slate-800/60 text-xs">
@@ -189,18 +178,14 @@ export default function Services({ services = [], onOpenQuote }) {
               <button
                 onClick={() => setActiveModalItem(null)}
                 className="px-4 py-2 text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg"
-              >
-                Close
-              </button>
+              >{copy.close}</button>
               <button
                 onClick={() => {
                   setActiveModalItem(null);
                   onOpenQuote();
                 }}
                 className="px-6 py-2 text-xs font-bold bg-brand-orange hover:bg-brand-darkOrange text-white rounded-lg shadow-lg shadow-brand-orange/20"
-              >
-                Get Quote For This Part
-              </button>
+              >{copy.get_quote_for_this_part}</button>
             </div>
           </div>
         </div>

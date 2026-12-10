@@ -1,12 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import { Plus, Edit2, Trash2, CheckCircle2, X } from 'lucide-react';
 import { api } from '../services/api';
+import ErpFleet from './ErpFleet';
 
 export default function MachineryManager({ onRefreshContent }) {
   const [machinery, setMachinery] = useState([]);
   const [loading, setLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingItem, setEditingItem] = useState(null);
+  const [fleetVersion, setFleetVersion] = useState(0);
 
   const defaultForm = {
     machine_name: '',
@@ -58,6 +60,7 @@ export default function MachineryManager({ onRefreshContent }) {
         await api.createMachine(form);
       }
       setIsModalOpen(false);
+      setFleetVersion(version => version + 1);
       loadMachinery();
       if (onRefreshContent) onRefreshContent();
     } catch (err) {
@@ -69,6 +72,7 @@ export default function MachineryManager({ onRefreshContent }) {
     if (!window.confirm(`Delete machine "${name}"?`)) return;
     try {
       await api.deleteMachine(id);
+      setFleetVersion(version => version + 1);
       loadMachinery();
       if (onRefreshContent) onRefreshContent();
     } catch (err) {
@@ -78,6 +82,7 @@ export default function MachineryManager({ onRefreshContent }) {
 
   return (
     <div className="space-y-6">
+      <ErpFleet key={fleetVersion} />
       <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-slate-800 gap-4">
         <div>
           <h2 className="text-2xl font-black text-white">Machine Shop Infrastructure Manager</h2>

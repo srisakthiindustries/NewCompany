@@ -1,116 +1,152 @@
 import express from 'express';
-import cors from 'cors';
-import dotenv from 'dotenv';
-import path from 'path';
-import { fileURLToPath } from 'url';
-import fs from 'fs';
-
+import path from 'node:path';
 import { pool } from './db.js';
-import { seedInitialData } from './seed.js';
-import authRoutes from './routes/auth.js';
-import contentRoutes from './routes/content.js';
-import inquiriesRoutes from './routes/inquiries.js';
-import billingRoutes from './routes/billing.js';
-import uploadRoutes from './routes/upload.js';
+import { resolveSite, route } from './platform.js';
+import { domains, routingProbe } from './routes/domains.js';
+import { cms, published } from './cms.js';
+import documents from './routes/documents.js';
+import complianceCertificates from './routes/compliance-certificates.js';
+import auth from './routes/auth.js';
+import content from './routes/content.js';
+import inquiries from './routes/inquiries.js';
+import billing from './routes/billing.js';
+import gstCompliance from './routes/gst-compliance.js';
+import companyLegal from './routes/company-legal.js';
+import upload from './routes/upload.js';
+import erpAccess from './routes/erp-access.js';
+import erpOrders from './routes/erp-orders.js';
+import erpAgreements from './routes/erp-agreements.js';
+import erpCommercialFiles from './routes/erp-commercial-files.js';
+import erpCrm from './routes/erp-crm.js';
+import erpSamples from './routes/erp-samples.js';
+import erpProcessPlans from './routes/erp-process-plans.js';
+import erpInstruments from './routes/erp-instruments.js';
+import erpNonconformance from './routes/erp-nonconformance.js';
+import erpTraceability from './routes/erp-traceability.js';
+import erpDrawingFiles from './routes/erp-drawing-files.js';
+import erpMaterials from './routes/erp-materials.js';
+import erpProduction from './routes/erp-production.js';
+import erpDispatch from './routes/erp-dispatch.js';
+import erpBilling from './routes/erp-billing.js';
+import erpPayments from './routes/erp-payments.js';
+import erpReconciliation from './routes/erp-reconciliation.js';
+import erpPortal from './routes/erp-portal.js';
+import erpDashboard from './routes/erp-dashboard.js';
+import erpSearch from './routes/erp-search.js';
+import erpAutomation from './routes/erp-automation.js';
+import erpReports from './routes/erp-reports.js';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-
-dotenv.config({ path: path.join(__dirname, '..', '.env') });
-
+const root = process.cwd();
 const app = express();
-const PORT = process.env.PORT || 5000;
-
-// Security & Parsing Middlewares
-app.use(cors({ origin: true, credentials: true }));
-app.use(express.json({ limit: '20mb' }));
-app.use(express.urlencoded({ extended: true, limit: '20mb' }));
-
-// Serve Public Static Assets (logos, background images, uploads)
-const publicDir = path.join(__dirname, '..', 'public');
-app.use(express.static(publicDir));
-app.use('/assets', express.static(path.join(publicDir, 'assets')));
-app.use('/uploads', express.static(path.join(publicDir, 'uploads')));
-
-// Health & System Info Endpoint
-app.get('/api/health', async (req, res) => {
-  try {
-    const dbTest = await pool.query('SELECT current_database(), version(), inet_server_port();');
+app.disable('x-powered-by');
+app.get(
+  ['/api/health', '/api/v1/health'],
+  route(async (req, res) => {
+    await pool.query('SELECT 1');
     res.json({
       status: 'UP',
-      system: 'Sri Sakthi Industries - Enterprise Web & Billing Platform',
-      database: dbTest.rows[0].current_database,
-      dbPort: dbTest.rows[0].inet_server_port,
-      pgVersion: dbTest.rows[0].version.split(' ')[1],
-      uptimeSeconds: Math.floor(process.uptime()),
-      timestamp: new Date().toISOString(),
-      pgAdminGuide: {
-        host: '127.0.0.1',
-        port: dbTest.rows[0].inet_server_port || 5433,
-        user: 'postgres',
-        password: process.env.PGPASSWORD || 'Beon@994182',
-        database: 'srisakthi_db'
-      }
+      system: process.env.APP_NAME || 'Enterprise ERP',
+      uptimeSeconds: Math.floor(process.uptime())
     });
-  } catch (err) {
-    res.status(500).json({
-      status: 'DOWN',
-      error: err.message,
-      troubleshoot: 'Verify PostgreSQL 18 is running on port 5433 or 5432'
-    });
-  }
-});
-
-// Mount Application API Routes
-app.use('/api/auth', authRoutes);
-app.use('/api/content', contentRoutes);
-app.use('/api/inquiries', inquiriesRoutes);
-app.use('/api/billing', billingRoutes);
-app.use('/api/upload', uploadRoutes);
-
-// Serve Production Frontend SPA if dist folder exists
-const distDir = path.join(__dirname, '..', 'dist');
-if (fs.existsSync(distDir)) {
-  app.use(express.static(distDir));
-  app.get('*', (req, res) => {
-    if (!req.path.startsWith('/api') && !req.path.startsWith('/uploads')) {
-      res.sendFile(path.join(distDir, 'index.html'));
-    }
-  });
-}
-
-// Global Error Handler
+  })
+);
+app.get('/.well-known/website-routing', routingProbe);
+app.use(resolveSite, express.json({ limit: '2mb' }));
+const api = express.Router();
+for (const [name, router] of Object.entries({
+  auth,
+  content,
+  inquiries,
+  billing,
+  gst: gstCompliance,
+  'company/legal': companyLegal,
+  upload,
+  domains,
+  cms,
+  documents,
+  'compliance/certificates': complianceCertificates,
+  'erp/access': erpAccess,
+  'erp/customer-agreements': erpAgreements,
+  'erp/commercial-files': erpCommercialFiles,
+  'erp/crm': erpCrm,
+  'erp/samples': erpSamples,
+  'erp/process-plans': erpProcessPlans,
+  'erp/instruments': erpInstruments,
+  'erp/nonconformances': erpNonconformance,
+  'erp/traceability': erpTraceability,
+  'erp/drawing-files': erpDrawingFiles,
+  'erp/materials': erpMaterials,
+  'erp/production': erpProduction,
+  'erp/dispatch': erpDispatch,
+  'erp/billing': erpBilling,
+  'erp/payments': erpPayments,
+  'erp/reconciliation': erpReconciliation,
+  'erp/portal': erpPortal,
+  'erp/dashboard': erpDashboard,
+  'erp/search': erpSearch,
+  'erp/automation': erpAutomation,
+  'erp/reports': erpReports,
+  erp: erpOrders
+}))
+  api.use('/' + name, router);
+app.use(['/api/v1', '/api'], api);
+app.use('/api', (req, res) => res.sendStatus(404));
+app.use(
+  '/assets',
+  express.static(path.join(root, 'public/assets'))
+);
+app.use(
+  '/uploads',
+  (req, res, next) => (req.site.websiteId === 1 ? next() : res.sendStatus(404)),
+  express.static(path.join(root, 'public/uploads'), { fallthrough: false })
+);
+const escape = (value) =>
+  String(value || '').replace(
+    /[&<>"']/g,
+    (ch) =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[
+        ch
+      ]
+  );
+app.get('/robots.txt', (req, res) =>
+  res
+    .type('text')
+    .send(
+      'User-agent: *\nAllow: /\n' +
+        ['admin', 'api', 'login', 'employee', 'customer', 'vendor', 'auditor']
+          .map((x) => 'Disallow: /' + x)
+          .join('\n') +
+        (req.site.canonical
+          ? '\nSitemap: https://' + req.site.canonical + '/sitemap.xml'
+          : '')
+    )
+);
+app.get(
+  '/sitemap.xml',
+  route(async (req, res) => {
+    const pages = await published(req.site.websiteId);
+    const paths = new Set(['/', ...pages.map((p) => p.slug)]);
+    const origin = req.site.canonical ? 'https://' + req.site.canonical : '';
+    res
+      .type('xml')
+      .send(
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
+          (origin
+            ? [...paths]
+                .map((p) => '<url><loc>' + escape(origin + p) + '</loc></url>')
+                .join('')
+            : '') +
+          '</urlset>'
+      );
+  })
+);
 app.use((err, req, res, next) => {
-  console.error('[Server Error]:', err.stack);
-  res.status(err.status || 500).json({
-    success: false,
-    message: err.message || 'Internal Server Error'
-  });
+  console.error(err.message);
+  res
+    .status(err.status || 500)
+    .json({
+      message:
+        err.status && err.status < 500 ? err.message : 'Service unavailable'
+    });
 });
-
 export default app;
-
-// Startup & Auto Database Initialization (Runs standalone in Node, but skipped in serverless Vercel)
-if (process.env.VERCEL !== '1') {
-  async function startServer() {
-    try {
-      console.log('[System] Verifying and seeding PostgreSQL database...');
-      await seedInitialData();
-
-      app.listen(PORT, '0.0.0.0', () => {
-        console.log(`=======================================================`);
-        console.log(`  Sri Sakthi Industries Platform Engine Started!`);
-        console.log(`  Backend API:  http://localhost:${PORT}`);
-        console.log(`  PostgreSQL:   Port ${process.env.PGPORT || 5433} (DB: ${process.env.PGDATABASE || 'srisakthi_db'})`);
-        console.log(`  pgAdmin User: ${process.env.PGUSER || 'postgres'}`);
-        console.log(`=======================================================`);
-      });
-    } catch (err) {
-      console.error('Fatal initialization error:', err);
-      process.exit(1);
-    }
-  }
-
-  startServer();
-}
-

@@ -1,21 +1,105 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
-  LayoutDashboard, Building, Sparkles, Layers, Cpu, Mail,
-  Receipt, Server, ExternalLink, LogOut, ShieldCheck, Menu, X
+  LayoutDashboard,
+  Building,
+  Sparkles,
+  Layers,
+  Cpu,
+  Mail,
+  Receipt,
+  Server,
+  ExternalLink,
+  LogOut,
+  ShieldCheck,
+  Menu,
+  Plus,
+  X,
+  ChevronRight
 } from 'lucide-react';
 
+import Documents from './Documents';
+import ComplianceCertificates from './ComplianceCertificates';
+import ErpAgreements from './ErpAgreements';
+import ErpCrm from './ErpCrm';
+import ErpSamples from './ErpSamples';
+import ErpProcessPlans from './ErpProcessPlans';
+import ErpInstruments from './ErpInstruments';
+import ErpNonconformance from './ErpNonconformance';
+import ErpTraceability from './ErpTraceability';
 import AdminDashboard from './AdminDashboard';
 import CompanySettings from './CompanySettings';
+import CompanyMaster from './CompanyMaster';
 import ContentEditor from './ContentEditor';
 import ProductsManager from './ProductsManager';
 import MachineryManager from './MachineryManager';
 import InquiriesManager from './InquiriesManager';
 import BillingManager from './BillingManager';
-import PgAdminGuide from './PgAdminGuide';
+import CustomerMaster from './CustomerMaster';
+import GstConfiguration from './GstConfiguration';
+import ErpAccess from './ErpAccess';
+import { ComponentMaster, WorkOrders } from './ErpOrders';
+import ErpMaterials from './ErpMaterials';
+import ErpProduction from './ErpProduction';
+import ErpDispatch from './ErpDispatch';
+import ErpBilling from './ErpBilling';
+import ErpPayments from './ErpPayments';
+import ErpReconciliation from './ErpReconciliation';
+import ErpReturns from './ErpReturns';
+import ErpQuality from './ErpQuality';
+import ErpSearch from './ErpSearch';
+import ErpAutomation from './ErpAutomation';
+import ErpReports from './ErpReports';
+import {
+  DomainAdmin,
+  Branding,
+  PageEditor,
+  PortalAccounts
+} from './WebsiteAdmin';
 
-export default function AdminLayout({ adminUser, company, hero, about, onExitAdmin, onLogout, onContentRefresh }) {
+const menuGroups = [
+  ['Sales and CRM', ['customer-pipeline', 'inquiries', 'sample-development', 'work-orders', 'customer-agreements']],
+  ['Master Data', ['company-master', 'customers', 'vendors', 'components', 'machinery']],
+  ['Customer Material Management', ['customer-materials', 'material-returns']],
+  ['Production Management', ['process-plans', 'production']],
+  ['Quality Control', ['quality', 'nonconformance', 'instruments']],
+  ['Dispatch Management', ['dispatch']],
+  ['Billing and Finance', ['billing', 'job-work-billing', 'erp-payments', 'gst-configuration']],
+  ['Reports and Analytics', ['reconciliation', 'erp-reports', 'traceability']],
+  ['Company Documents', ['documents', 'compliance-certificates']],
+  [
+    'Website Management',
+    ['company', 'content', 'products', 'branding', 'pages']
+  ],
+  ['Portal Management', ['accounts']],
+  ['Administration', ['erp-access', 'automation', 'domains']]
+];
+
+export default function AdminLayout({
+  content,
+  adminUser,
+  company,
+  hero,
+  about,
+  onExitAdmin,
+  onLogout,
+  onContentRefresh
+}) {
   const [activeTab, setActiveTab] = useState('dashboard');
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [customerViewRequest, setCustomerViewRequest] = useState(null);
+  const [createRequested, setCreateRequested] = useState(null);
+  const quickCreateRef = useRef(null);
+  const [billingDraft, setBillingDraft] = useState(null);
+  const [traceSearch,setTraceSearch] = useState('');
+
+  useEffect(() => {
+    if (!sidebarOpen) return;
+    const dismiss = (event) => {
+      if (event.key === 'Escape') setSidebarOpen(false);
+    };
+    window.addEventListener('keydown', dismiss);
+    return () => window.removeEventListener('keydown', dismiss);
+  }, [sidebarOpen]);
 
   const menuItems = [
     { id: 'dashboard', label: 'Command Center', icon: LayoutDashboard },
@@ -24,130 +108,252 @@ export default function AdminLayout({ adminUser, company, hero, about, onExitAdm
     { id: 'products', label: 'Products & Services', icon: Layers },
     { id: 'machinery', label: 'Machine Shop Fleet', icon: Cpu },
     { id: 'inquiries', label: 'RFQ Inquiries CRM', icon: Mail },
+    { id: 'customer-pipeline', label: 'Customer pipeline', icon: Mail },
+    { id: 'sample-development', label: 'Sample development', icon: Layers },
+    { id: 'company-master', label: 'Company Master', icon: Building },
+    { id: 'customers', label: 'Customer Master', icon: Building },
+    { id: 'vendors', label: 'Vendor Master', icon: Building },
+    { id: 'components', label: 'Components & drawings', icon: Layers },
+    { id: 'work-orders', label: 'Customer work orders', icon: Layers },
+    { id: 'customer-agreements', label: 'Customer agreements', icon: Receipt },
+    { id: 'customer-materials', label: 'Customer materials', icon: Layers },
+    { id: 'material-returns', label: 'Scrap & material returns', icon: Layers },
+    { id: 'production', label: 'Production & final quality', icon: Cpu },
+    { id: 'process-plans', label: 'Manufacturing process plans', icon: Layers },
+    { id: 'quality', label: 'Quality inspections', icon: ShieldCheck },
+    { id: 'nonconformance', label: 'Rejection and rework', icon: ShieldCheck },
+    { id: 'instruments', label: 'Instrument calibration', icon: ShieldCheck },
+    { id: 'dispatch', label: 'Delivery Challans & dispatch', icon: Layers },
+    { id: 'job-work-billing', label: 'Job work billing', icon: Receipt },
+    { id: 'erp-payments', label: 'Payments & receivables', icon: Receipt },
+    { id: 'gst-configuration', label: 'GST Configuration', icon: Receipt },
+    { id: 'reconciliation', label: 'Material reconciliation', icon: Layers },
+    { id: 'erp-reports', label: 'ERP reports', icon: LayoutDashboard },
+    { id: 'traceability', label: 'Manufacturing traceability', icon: Layers },
     { id: 'billing', label: 'Billing & Invoicing', icon: Receipt },
-    { id: 'pgadmin', label: 'pgAdmin & PostgreSQL', icon: Server },
+    { id: 'branding', label: 'Branding & SEO', icon: Building },
+    { id: 'pages', label: 'Pages & publishing', icon: Layers },
+    { id: 'documents', label: 'Company documents', icon: Receipt },
+    { id: 'compliance-certificates', label: 'ISO compliance certificates', icon: ShieldCheck },
+    { id: 'accounts', label: 'Portal access', icon: ShieldCheck },
+    { id: 'erp-access', label: 'ERP branch access', icon: ShieldCheck },
+    { id: 'automation', label: 'ERP reminders & drafts', icon: Receipt },
+    ...(adminUser.role === 'superadmin'
+      ? [{ id: 'domains', label: 'Domain management', icon: Server }]
+      : [])
   ];
 
-  return (
-    <div className="min-h-screen bg-steel-950 text-slate-100 flex flex-col font-sans">
-      {/* Top Navbar */}
-      <header className="h-16 bg-steel-900 border-b border-slate-800 px-4 sm:px-6 flex items-center justify-between z-40 sticky top-0">
-        <div className="flex items-center space-x-3">
-          <button
-            onClick={() => setSidebarOpen(!sidebarOpen)}
-            className="md:hidden p-2 text-slate-400 hover:text-white"
-          >
-            {sidebarOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
-          </button>
+  const companyName = company.display_name || company.company_name;
+  const dark = company.admin_theme === 'dark';
+  const logo = (dark && company.dark_logo) || company.logo_url;
+  const activeItem = menuItems.find((item) => item.id === activeTab);
+  const activeGroup = menuGroups.find(([, ids]) =>
+    ids.includes(activeTab)
+  )?.[0];
 
-          <div className="flex items-center space-x-3">
-            {company.logo_url ? (
+  function navigate(tab, search = '') {
+    if (tab==='traceability') setTraceSearch(search);
+    if (quickCreateRef.current) quickCreateRef.current.open = false;
+    setCreateRequested(null);
+    setCustomerViewRequest(['customers', 'vendors'].includes(tab) ? 'list' : null);
+    setActiveTab(tab);
+    setSidebarOpen(false);
+    setBillingDraft(null);
+  }
+
+  function quickCreate(tab) {
+    navigate(tab);
+    if (tab === 'customers' || tab === 'vendors') setCustomerViewRequest('add');
+    else setCreateRequested(tab);
+  }
+
+  function menuButton(item) {
+    const Icon = item.icon;
+    const button = (
+      <button
+        key={item.id}
+        type="button"
+        className="office-nav-item"
+        aria-current={activeTab === item.id ? 'page' : undefined}
+        onClick={() => navigate(item.id)}
+      >
+        <Icon size={16} aria-hidden="true" />
+        <span>{item.label}</span>
+      </button>
+    );
+    if (!['customers', 'vendors'].includes(item.id)) return button;
+    const label = item.id === 'customers' ? 'Add customer' : 'Add vendor';
+
+    return (
+      <div key={item.id} className="flex items-center gap-1">
+        {button}
+        <button
+          type="button"
+          className="office-icon-button shrink-0"
+          aria-label={label + ' from menu'}
+          title={label}
+          onClick={() => quickCreate(item.id)}
+        >
+          <Plus size={16} aria-hidden="true" />
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="admin-workspace" data-palette={dark ? 'dark' : 'light'}>
+      <a className="office-skip-link no-print" href="#office-main">Skip to workspace</a>
+      {sidebarOpen && (
+        <button
+          type="button"
+          className="office-backdrop no-print"
+          aria-label="Close navigation"
+          onClick={() => setSidebarOpen(false)}
+        />
+      )}
+      <aside
+        id="office-navigation"
+        aria-label="Admin navigation"
+        className={
+          sidebarOpen
+            ? 'office-sidebar office-sidebar-open no-print'
+            : 'office-sidebar no-print'
+        }
+      >
+        <button
+          type="button"
+          className="office-company"
+          onClick={() => navigate('dashboard')}
+          aria-label="Open Command Center"
+        >
+          <span className="office-company-mark">
+            {logo ? (
               <img
-                src={company.logo_url}
-                alt={company.company_name}
-                className="h-8 w-auto object-contain filter drop-shadow rounded"
-                onError={(e) => {
-                  e.target.onerror = null;
-                  e.target.src = '/assets/logo300 x 100.png';
+                src={logo}
+                alt=""
+                onError={(event) => {
+                  event.currentTarget.hidden = true;
                 }}
               />
             ) : (
-              <div className="h-8 w-8 rounded bg-brand-orange flex items-center justify-center font-black text-white text-xs">
-                SSI
-              </div>
+              <Building size={19} aria-hidden="true" />
             )}
-            <span className="font-extrabold text-sm sm:text-base text-white tracking-tight">
-              {company.company_name || 'Sri Sakthi Industries'}
-            </span>
-            <span className="hidden sm:inline-block px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-brand-orange/15 text-brand-orange border border-brand-orange/30">
-              Admin CMS Console
-            </span>
-          </div>
-        </div>
+          </span>
+          <span className="office-company-name">
+            {companyName || 'Sri Sakthi Industries'}
+          </span>
+        </button>
+        <nav className="office-nav">
+          {menuButton(menuItems[0])}
+          {menuGroups.map(([label, ids]) => {
+            const items = menuItems.filter((item) => ids.includes(item.id));
+            const Icon = items[0].icon;
+            return (
+              <details key={label} open={ids.includes(activeTab) || undefined}>
+                <summary>
+                  <Icon size={16} aria-hidden="true" />
+                  <span>{label}</span>
+                  <ChevronRight
+                    className="office-chevron"
+                    size={14}
+                    aria-hidden="true"
+                  />
+                </summary>
+                <div className="office-nav-children">
+                  {items.map(menuButton)}
+                </div>
+              </details>
+            );
+          })}
+        </nav>
+      </aside>
 
-        {/* Right Admin Info & Actions */}
-        <div className="flex items-center space-x-3 sm:space-x-4">
+      <div className="office-app">
+        <header className="office-topbar no-print">
           <button
-            onClick={onExitAdmin}
-            className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold transition-colors"
+            type="button"
+            className="office-icon-button office-mobile-menu"
+            aria-label={sidebarOpen ? 'Close navigation' : 'Open navigation'}
+            aria-expanded={sidebarOpen}
+            aria-controls="office-navigation"
+            onClick={() => setSidebarOpen(!sidebarOpen)}
           >
-            <ExternalLink className="w-3.5 h-3.5 text-brand-orange" />
-            <span className="hidden sm:inline">View Live Website</span>
+            {sidebarOpen ? <X size={20} /> : <Menu size={20} />}
           </button>
-
-          <div className="hidden lg:flex items-center space-x-2 text-xs text-slate-400 font-mono bg-slate-950 px-3 py-1 rounded-lg border border-slate-800">
-            <span className="w-2 h-2 rounded-full bg-emerald-400"></span>
-            <span>{adminUser?.username || 'admin'}</span>
+          <div className="office-breadcrumb" aria-label="Current section">
+            {activeGroup && (
+              <>
+                <span>{activeGroup}</span>
+                <ChevronRight size={14} aria-hidden="true" />
+              </>
+            )}
+            <strong>{activeItem?.label}</strong>
           </div>
-
-          <button
-            onClick={onLogout}
-            className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 text-xs font-semibold transition-colors"
-            title="Log Out"
-          >
-            <LogOut className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Logout</span>
-          </button>
-        </div>
-      </header>
-
-      {/* Main Body with Sidebar */}
-      <div className="flex-1 flex overflow-hidden">
-        {/* Sidebar */}
-        <aside className={`
-          fixed md:static inset-y-0 left-0 z-30 w-64 bg-steel-900 border-r border-slate-800 flex flex-col justify-between pt-16 md:pt-0 transform transition-transform duration-200 ease-in-out
-          ${sidebarOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}
-        `}>
-          <div className="p-4 space-y-1">
-            <div className="text-[11px] font-mono uppercase text-slate-500 tracking-wider px-3 mb-2 font-bold">
-              Navigation
-            </div>
-            {menuItems.map((item) => {
-              const Icon = item.icon;
-              const isActive = activeTab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  onClick={() => {
-                    setActiveTab(item.id);
-                    setSidebarOpen(false);
-                  }}
-                  className={`w-full flex items-center space-x-3 px-3 py-2.5 rounded-xl text-xs font-bold transition-all text-left ${
-                    isActive
-                      ? 'bg-brand-orange text-white shadow-lg shadow-brand-orange/20'
-                      : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
-                  }`}
-                >
-                  <Icon className="w-4 h-4 shrink-0" />
-                  <span>{item.label}</span>
-                </button>
-              );
-            })}
+          <ErpSearch onNavigate={navigate} />
+          <div className="office-header-actions">
+            <details className="office-quick-create" ref={quickCreateRef}
+              onBlur={(event) => {
+                if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
+              }}
+              onKeyDown={(event) => {
+                if (event.key !== 'Escape') return;
+                event.currentTarget.open = false;
+                event.currentTarget.querySelector('summary')?.focus();
+              }}>
+              <summary className="office-button office-primary" aria-label="Create record">
+                <Plus size={17} aria-hidden="true" /><span>New</span>
+              </summary>
+              <ul>
+                {[['customers', 'Customer'], ['vendors', 'Vendor'], ['work-orders', 'Work order'], ['billing', 'Tax invoice']].map(([tab, label]) => (
+                  <li key={tab}><button type="button" onClick={() => quickCreate(tab)}>{label}</button></li>
+                ))}
+              </ul>
+            </details>
+            <button
+              type="button"
+              className="office-icon-button"
+              aria-label="View Live Website"
+              title="View Live Website"
+              onClick={onExitAdmin}
+            >
+              <ExternalLink size={17} />
+            </button>
+            <span
+              className="office-user"
+              aria-label={adminUser.username}
+              title={adminUser.username}
+            >
+              {(adminUser.username || 'A').slice(0, 1).toUpperCase()}
+            </span>
+            <button
+              type="button"
+              className="office-icon-button"
+              aria-label="Logout"
+              title="Log out"
+              onClick={onLogout}
+            >
+              <LogOut size={17} />
+            </button>
           </div>
-
-          {/* Database Info Widget at Bottom of Sidebar */}
-          <div className="p-4 m-4 rounded-xl bg-slate-950 border border-slate-800/80 text-[11px] space-y-1 font-mono text-slate-400">
-            <div className="flex items-center space-x-1.5 text-emerald-400 font-bold mb-1">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
-              <span>PostgreSQL 18 Local</span>
-            </div>
-            <div>DB: <span className="text-white">srisakthi_db</span></div>
-            <div>Port: <span className="text-brand-orange">5433</span> / 5432</div>
-            <div>User: <span className="text-white">postgres</span></div>
-          </div>
-        </aside>
-
-        {/* Content Area */}
-        <main className="flex-1 overflow-y-auto p-4 sm:p-8 bg-steel-950">
-          <div className="max-w-7xl mx-auto">
+        </header>
+        <main id="office-main" tabIndex={-1} className="office-content">
+          <div className="office-content-inner">
             {activeTab === 'dashboard' && (
-              <AdminDashboard onNavigate={setActiveTab} company={company} />
+              <AdminDashboard onNavigate={navigate} company={company} />
             )}
             {activeTab === 'company' && (
-              <CompanySettings initialCompany={company} onUpdate={onContentRefresh} />
+              <CompanySettings
+                initialCompany={company}
+                onUpdate={onContentRefresh}
+              />
             )}
             {activeTab === 'content' && (
-              <ContentEditor initialHero={hero} initialAbout={about} onHeroUpdate={onContentRefresh} onAboutUpdate={onContentRefresh} />
+              <ContentEditor
+                initialHero={hero}
+                initialAbout={about}
+                onHeroUpdate={onContentRefresh}
+                onAboutUpdate={onContentRefresh}
+              />
             )}
             {activeTab === 'products' && (
               <ProductsManager onRefreshContent={onContentRefresh} />
@@ -155,14 +361,56 @@ export default function AdminLayout({ adminUser, company, hero, about, onExitAdm
             {activeTab === 'machinery' && (
               <MachineryManager onRefreshContent={onContentRefresh} />
             )}
-            {activeTab === 'inquiries' && (
-              <InquiriesManager />
+            {activeTab === 'inquiries' && <InquiriesManager />}
+            {['customers', 'vendors'].includes(activeTab) && (
+              <CustomerMaster
+                key={activeTab}
+                vendor={activeTab === 'vendors'}
+                viewRequest={customerViewRequest}
+                setViewRequest={setCustomerViewRequest}
+              />
             )}
-            {activeTab === 'billing' && (
-              <BillingManager company={company} />
+            {activeTab === 'gst-configuration' && <GstConfiguration />}
+            {activeTab === 'company-master' && <CompanyMaster canApprove={adminUser.role === 'superadmin'} onBrandRefresh={onContentRefresh} />}
+            {activeTab === 'components' && <ComponentMaster />}
+            {activeTab === 'work-orders' && <WorkOrders createRequested={createRequested === 'work-orders'} onCreateHandled={setCreateRequested} />}
+            {activeTab === 'customer-pipeline' && <ErpCrm />}
+            {activeTab === 'sample-development' && <ErpSamples />}
+            {activeTab === 'customer-agreements' && <ErpAgreements />}
+            {activeTab === 'traceability' && <ErpTraceability initialSearch={traceSearch} />}
+            {activeTab === 'customer-materials' && <ErpMaterials />}
+            {activeTab === 'material-returns' && <ErpReturns />}
+            {activeTab === 'production' && <ErpProduction />}
+            {activeTab === 'process-plans' && <ErpProcessPlans />}
+            {activeTab === 'quality' && <ErpQuality />}
+            {activeTab === 'nonconformance' && <ErpNonconformance />}
+            {activeTab === 'instruments' && <ErpInstruments />}
+            {activeTab === 'dispatch' && <ErpDispatch />}
+            {activeTab === 'job-work-billing' && (
+              <ErpBilling draft={billingDraft} />
             )}
-            {activeTab === 'pgadmin' && (
-              <PgAdminGuide />
+            {activeTab === 'erp-payments' && <ErpPayments />}
+            {activeTab === 'reconciliation' && <ErpReconciliation />}
+            {activeTab === 'erp-reports' && <ErpReports />}
+            {activeTab === 'billing' && <BillingManager company={company} createRequested={createRequested === 'billing'} onCreateHandled={setCreateRequested} />}
+            {activeTab === 'domains' && <DomainAdmin />}
+            {activeTab === 'branding' && (
+              <Branding content={content} refresh={onContentRefresh} />
+            )}
+            {activeTab === 'pages' && (
+              <PageEditor content={content} refresh={onContentRefresh} />
+            )}
+            {activeTab === 'documents' && <Documents />}
+            {activeTab === 'compliance-certificates' && <ComplianceCertificates />}
+            {activeTab === 'accounts' && <PortalAccounts />}
+            {activeTab === 'erp-access' && <ErpAccess />}
+            {activeTab === 'automation' && (
+              <ErpAutomation
+                onBilling={(draft) => {
+                  setBillingDraft(draft);
+                  setActiveTab('job-work-billing');
+                }}
+              />
             )}
           </div>
         </main>
@@ -170,4 +418,3 @@ export default function AdminLayout({ adminUser, company, hero, about, onExitAdm
     </div>
   );
 }
-

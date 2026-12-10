@@ -1,4 +1,4 @@
-const BASE_URL = '/api';
+const BASE_URL = '/api/v1';
 
 export const api = {
   // Public Content
@@ -9,11 +9,20 @@ export const api = {
   },
 
   // Submit RFQ Quote Request
-  async submitInquiry(data) {
-    const res = await fetch(`${BASE_URL}/inquiries`, {
-      method: 'POST',
+  async submitInquiry(data, drawing) {
+    let options = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data)
+    };
+    if (drawing) {
+      const body = new FormData();
+      for (const [name, value] of Object.entries(data)) body.append(name, value);
+      body.append('drawing', drawing);
+      options = { body };
+    }
+    const res = await fetch(`${BASE_URL}/inquiries`, {
+      method: 'POST',
+      ...options
     });
     const result = await res.json();
     if (!res.ok) throw new Error(result.message || 'Failed to submit quote request');
@@ -28,7 +37,7 @@ export const api = {
 
   // --- Admin API with Token Helper ---
   authHeaders() {
-    const token = localStorage.getItem('srisakthi_admin_token');
+    const token = localStorage.getItem('erp_session_token');
     return {
       'Content-Type': 'application/json',
       'Authorization': token ? `Bearer ${token}` : ''
@@ -43,6 +52,17 @@ export const api = {
     });
     const result = await res.json();
     if (!res.ok) throw new Error(result.message || 'Invalid admin credentials');
+    return result;
+  },
+
+  async verifyPortalEmail(challengeId, code) {
+    const res = await fetch(`${BASE_URL}/auth/verify-email`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ challengeId, code })
+    });
+    const result = await res.json();
+    if (!res.ok) throw new Error(result.message || 'Email verification failed');
     return result;
   },
 
@@ -94,7 +114,7 @@ export const api = {
   async uploadImage(file) {
     const formData = new FormData();
     formData.append('image', file);
-    const token = localStorage.getItem('srisakthi_admin_token');
+    const token = localStorage.getItem('erp_session_token');
 
     const res = await fetch(`${BASE_URL}/upload`, {
       method: 'POST',
@@ -110,7 +130,7 @@ export const api = {
 
   // Services CRUD
   async getServices() {
-    const res = await fetch(`${BASE_URL}/content/services`);
+    const res = await fetch(`${BASE_URL}/content/services`, {headers:this.authHeaders()});
     return res.json();
   },
 
@@ -179,6 +199,14 @@ export const api = {
       headers: this.authHeaders()
     });
     return res.json();
+  },
+
+  async getInquiryDrawing(id) {
+    const res = await fetch(`${BASE_URL}/inquiries/${id}/drawing`, {
+      headers: this.authHeaders()
+    });
+    if (!res.ok) throw new Error('Could not download the drawing. Refresh and sign in again if needed.');
+    return res.blob();
   },
 
   async updateInquiryStatus(id, status, admin_notes) {

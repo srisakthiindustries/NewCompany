@@ -1,0 +1,129 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  url = env("DATABASE_URL")
+  provider = "postgresql"
+
+}
+
+model Company {
+  websites Website[]
+  branding CompanyBranding?
+  email    EmailDomainSettings?
+  domains  WebsiteDomain[]
+  files    MediaFile[]
+  id       Int                  @id @default(autoincrement())
+  tenantId Int
+  name     String
+}
+
+model CompanyBranding {
+  company   Company @relation(fields: [companyId], references: [id])
+  companyId Int     @id
+  settings  Json    @default("{}")
+}
+
+model Website {
+  company   Company              @relation(fields: [companyId], references: [id])
+  settings  WebsiteSettings?
+  theme     WebsiteTheme?
+  media     MediaDomainSettings?
+  domains   WebsiteDomain[]
+  revisions PageRevision[]
+  files     MediaFile[]
+  id        Int                  @id @default(autoincrement())
+  companyId Int
+  name      String
+}
+
+model WebsiteSettings {
+  website   Website @relation(fields: [websiteId], references: [id])
+  websiteId Int     @id
+  settings  Json    @default("{}")
+}
+
+model WebsiteTheme {
+  website   Website @relation(fields: [websiteId], references: [id])
+  websiteId Int     @id
+  settings  Json    @default("{}")
+}
+
+model EmailDomainSettings {
+  company   Company @relation(fields: [companyId], references: [id])
+  companyId Int     @id
+  settings  Json    @default("{}")
+}
+
+model MediaDomainSettings {
+  website      Website @relation(fields: [websiteId], references: [id])
+  websiteId    Int     @id
+  publicOrigin String?
+}
+
+model WebsiteDomain {
+  landingPath        String               @default("/")
+  website            Website              @relation(fields: [websiteId], references: [id])
+  company            Company              @relation(fields: [companyId], references: [id])
+  history            DomainVerification[]
+  redirect           DomainRedirect?
+  id                 Int                  @id @default(autoincrement())
+  tenantId           Int
+  companyId          Int
+  websiteId          Int
+  domain             String               @unique
+  domainType         String
+  environment        String
+  isPrimary          Boolean              @default(false)
+  verificationStatus String
+  verificationToken  String
+  sslStatus          String
+  dnsStatus          String
+  status             String
+  verifiedAt         DateTime?            @db.Timestamptz(6)
+  activatedAt        DateTime?            @db.Timestamptz(6)
+  createdAt          DateTime             @default(now()) @db.Timestamptz(6)
+  updatedAt          DateTime             @default(now()) @db.Timestamptz(6)
+}
+
+model DomainVerification {
+  domain    WebsiteDomain @relation(fields: [domainId], references: [id])
+  id        Int           @id @default(autoincrement())
+  domainId  Int
+  action    String
+  actor     String
+  createdAt DateTime      @default(now()) @db.Timestamptz(6)
+}
+
+model DomainRedirect {
+  domain     WebsiteDomain @relation(fields: [domainId], references: [id])
+  domainId   Int           @id
+  approvedAt DateTime      @db.Timestamptz(6)
+}
+
+model PageRevision {
+  website   Website   @relation(fields: [websiteId], references: [id])
+  id        Int       @id @default(autoincrement())
+  websiteId Int
+  slug      String
+  title     String
+  blocks    Json      @default("{}")
+  publishAt DateTime? @db.Timestamptz(6)
+  createdAt DateTime  @default(now()) @db.Timestamptz(6)
+}
+
+model MediaFile {
+  website    Website @relation(fields: [websiteId], references: [id])
+  company    Company @relation(fields: [companyId], references: [id])
+  id         String  @id @db.Uuid
+  websiteId  Int
+  companyId  Int
+  provider   String
+  bucket     String
+  objectKey  String
+  visibility String
+  ownerId    Int?
+  filename   String?
+  mime       String
+}

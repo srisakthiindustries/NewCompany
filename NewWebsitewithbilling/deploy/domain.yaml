@@ -1,0 +1,24 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Manually approved ACM certificate and HTTPS ALB rule for one verified hostname.
+Parameters:
+  Host: {Type: String}
+  Listener: {Type: String}
+  TargetGroup: {Type: String}
+  Priority: {Type: Number}
+Resources:
+  Certificate:
+    Type: AWS::CertificateManager::Certificate
+    Properties: {DomainName: !Ref Host, ValidationMethod: DNS}
+  Attachment:
+    Type: AWS::ElasticLoadBalancingV2::ListenerCertificate
+    Properties:
+      ListenerArn: !Ref Listener
+      Certificates: [{CertificateArn: !Ref Certificate}]
+  Rule:
+    Type: AWS::ElasticLoadBalancingV2::ListenerRule
+    DependsOn: Attachment
+    Properties:
+      ListenerArn: !Ref Listener
+      Priority: !Ref Priority
+      Conditions: [{Field: host-header, Values: [!Ref Host]}]
+      Actions: [{Type: forward, TargetGroupArn: !Ref TargetGroup}]

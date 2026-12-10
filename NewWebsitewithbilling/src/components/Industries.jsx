@@ -1,31 +1,34 @@
 import React from 'react';
 import { Car, Plane, Factory, Activity, Check } from 'lucide-react';
 
+import { useCopy } from './WebsiteCopy';
+
 export default function Industries() {
+  const copy=useCopy("Industries");
   const industries = [
     {
       icon: Car,
-      name: 'Automotive Tier-1 & OEMs',
-      desc: 'High-volume production of steering columns, drive shafts, brake calipers, fuel rail adapters, and suspension bushings with full PPAP Level 3 documentation.',
-      items: ['Powertrain Components', 'Steering Knuckles', 'Suspension Bushings', 'IATF 16949 Audited']
+      name: copy.automotive_tier_1_oems,
+      desc: copy.high_volume_production_of_steering,
+      items: [copy.powertrain_components, copy.steering_knuckles, copy.suspension_bushings, copy.iatf_16949_audited]
     },
     {
       icon: Plane,
-      name: 'Aerospace & Defense',
-      desc: 'Precision 5-Axis VMC milling and turning of exotic alloys (SS 17-4PH, Inconel 718, Titanium Grade 5, Aluminum 7075-T6) for mission-critical assemblies.',
-      items: ['Airframe Structural Brackets', 'Radar Waveguide Mounts', 'Missile Shell Spacers', 'AS9100 Process Align']
+      name: copy.aerospace_defense,
+      desc: copy.precision_5_axis_vmc_milling,
+      items: [copy.airframe_structural_brackets, copy.radar_waveguide_mounts, copy.missile_shell_spacers, copy.as9100_process_align]
     },
     {
       icon: Factory,
-      name: 'Heavy Engineering & Hydraulics',
-      desc: 'High-torque mechanical components, hydraulic cylinder manifold blocks, heavy power press tooling, and large-diameter flanges.',
-      items: ['Hydraulic Manifolds', 'Industrial Gear Blanks', 'Forged Flange Turning', 'Hardened Wear Sleeves']
+      name: copy.heavy_engineering_hydraulics,
+      desc: copy.high_torque_mechanical_components_hydraulic,
+      items: [copy.hydraulic_manifolds, copy.industrial_gear_blanks, copy.forged_flange_turning, copy.hardened_wear_sleeves]
     },
     {
       icon: Activity,
-      name: 'Medical & Instrumentation',
-      desc: 'Micro-precision Swiss-type turned stainless steel sensor housings, fluid control valves, and analytical instrument fittings.',
-      items: ['SS316L Sensor Housings', 'Medical Valve Bodies', 'Zero-Burr Micro Finishing', 'Ultrasonic Cleaned']
+      name: copy.medical_instrumentation,
+      desc: copy.micro_precision_swiss_type_turned,
+      items: [copy.ss316l_sensor_housings, copy.medical_valve_bodies, copy.zero_burr_micro_finishing, copy.ultrasonic_cleaned]
     }
   ];
 
@@ -34,14 +37,10 @@ export default function Industries() {
       <div className="max-w-7xl mx-auto px-4 sm:px-8">
         <div className="text-center max-w-3xl mx-auto mb-16 space-y-4">
           <div className="inline-flex items-center space-x-2 text-xs font-mono font-semibold uppercase tracking-wider text-brand-orange bg-brand-orange/10 px-3.5 py-1.5 rounded-full border border-brand-orange/20">
-            <span>Market Verticals</span>
+            <span>{copy.market_verticals}</span>
           </div>
-          <h2 className="text-3xl sm:text-4xl font-extrabold text-white tracking-tight">
-            Industries Powered By Sri Sakthi Engineering
-          </h2>
-          <p className="text-slate-400 text-sm sm:text-base">
-            Trusted by tier-1 manufacturers and defense contractors for dimensional repeatability and reliable supply chains.
-          </p>
+          <h2 className="text-3xl sm:text-4xl font-extrabold text-white tracking-tight">{copy.industries_served}</h2>
+          <p className="text-slate-400 text-sm sm:text-base">{copy.trusted_by_tier_1_manufacturers}</p>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">

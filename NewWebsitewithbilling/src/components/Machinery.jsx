@@ -1,21 +1,20 @@
 import React from 'react';
 import { Cpu, Gauge, Layers, Wrench, ShieldAlert } from 'lucide-react';
 
+import { useCopy } from './WebsiteCopy';
+
 export default function Machinery({ machinery = [] }) {
+  const copy=useCopy("Machinery");
   return (
     <section id="machinery" className="py-24 bg-steel-900/50 border-t border-slate-800/80 relative">
       <div className="max-w-7xl mx-auto px-4 sm:px-8">
         {/* Section Header */}
         <div className="text-center max-w-3xl mx-auto mb-16 space-y-4">
           <div className="inline-flex items-center space-x-2 text-xs font-mono font-semibold uppercase tracking-wider text-sky-400 bg-sky-500/10 px-3.5 py-1.5 rounded-full border border-sky-500/20">
-            <span>Machine Shop Infrastructure</span>
+            <span>{copy.machine_shop_infrastructure}</span>
           </div>
-          <h2 className="text-3xl sm:text-4xl font-extrabold text-white tracking-tight">
-            High-Rigidity CNC Machinery & 3D Metrology Lab
-          </h2>
-          <p className="text-slate-400 text-sm sm:text-base">
-            Equipped with Japanese & Korean turning-milling centers, automatic Traub lathes, and Mitutoyo CMMs for non-stop precision operations.
-          </p>
+          <h2 className="text-3xl sm:text-4xl font-extrabold text-white tracking-tight">{copy.high_rigidity_cnc_machinery_3d}</h2>
+          <p className="text-slate-400 text-sm sm:text-base">{copy.equipped_with_japanese_korean_turning}</p>
           <div className="w-16 h-1 bg-gradient-to-r from-sky-400 to-brand-orange mx-auto rounded-full"></div>
         </div>
 
@@ -31,9 +30,7 @@ export default function Machinery({ machinery = [] }) {
                   <span className="text-[11px] font-mono font-bold uppercase tracking-wider px-2.5 py-1 rounded bg-slate-900 text-sky-400 border border-slate-800">
                     {m.category}
                   </span>
-                  <span className="text-xs font-mono font-bold px-2 py-0.5 rounded bg-brand-orange/15 text-brand-orange border border-brand-orange/30">
-                    Qty: {m.quantity} Units
-                  </span>
+                  <span className="text-xs font-mono font-bold px-2 py-0.5 rounded bg-brand-orange/15 text-brand-orange border border-brand-orange/30">{copy.qty}{m.quantity}{copy.units}</span>
                 </div>
 
                 <h3 className="text-lg font-bold text-white mb-1 group-hover:text-sky-400 transition-colors">
@@ -45,7 +42,7 @@ export default function Machinery({ machinery = [] }) {
                   <div className="flex items-start space-x-2">
                     <Layers className="w-3.5 h-3.5 text-slate-500 mt-0.5 shrink-0" />
                     <div>
-                      <span className="text-slate-400">Capacity: </span>
+                      <span className="text-slate-400">{copy.capacity}</span>
                       <span className="text-slate-200 font-medium">{m.capacity}</span>
                     </div>
                   </div>
@@ -53,7 +50,7 @@ export default function Machinery({ machinery = [] }) {
                   <div className="flex items-start space-x-2">
                     <Gauge className="w-3.5 h-3.5 text-slate-500 mt-0.5 shrink-0" />
                     <div>
-                      <span className="text-slate-400">Accuracy Gate: </span>
+                      <span className="text-slate-400">{copy.accuracy_gate}</span>
                       <span className="text-emerald-400 font-mono font-medium">{m.accuracy}</span>
                     </div>
                   </div>
@@ -61,10 +58,10 @@ export default function Machinery({ machinery = [] }) {
               </div>
 
               <div className="mt-6 pt-4 border-t border-slate-800/60 flex items-center justify-between text-[11px] text-slate-400 font-mono">
-                <span>Preventive TPM: Daily</span>
+                <span>{copy.preventive_tpm_daily}</span>
                 <span className="text-emerald-400 flex items-center space-x-1">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-                  <span>Operational</span>
+                  <span>{copy.operational}</span>
                 </span>
               </div>
             </div>

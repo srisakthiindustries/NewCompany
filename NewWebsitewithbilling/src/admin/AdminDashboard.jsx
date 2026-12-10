@@ -1,6 +1,20 @@
 import React, { useState, useEffect } from 'react';
-import { Mail, Layers, Cpu, Receipt, ArrowRight, ShieldCheck, Database, CheckCircle2 } from 'lucide-react';
+import {
+  Mail,
+  Layers,
+  Cpu,
+  Receipt,
+  ArrowRight,
+  Wallet,
+  SlidersHorizontal
+} from 'lucide-react';
 import { api } from '../services/api';
+import ErpDashboard from './ErpDashboard';
+
+const inr = new Intl.NumberFormat('en-IN', {
+  style: 'currency',
+  currency: 'INR'
+});
 
 export default function AdminDashboard({ onNavigate, company }) {
   const [metrics, setMetrics] = useState({
@@ -11,22 +25,33 @@ export default function AdminDashboard({ onNavigate, company }) {
     totalRevenue: 0
   });
 
+  const [recentInvoices, setRecentInvoices] = useState([]);
+  const [loadError, setLoadError] = useState(false);
   const [health, setHealth] = useState(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     async function loadStats() {
       try {
-        const [inqRes, prodRes, machRes, invRes, healthRes] = await Promise.all([
-          api.getInquiries(),
-          api.getServices(),
-          api.getMachinery(),
-          api.getInvoices(),
-          api.getHealth()
-        ]);
+        const [inqRes, prodRes, machRes, invRes, healthRes] = await Promise.all(
+          [
+            api.getInquiries(),
+            api.getServices(),
+            api.getMachinery(),
+            api.getInvoices(),
+            api.getHealth()
+          ]
+        );
 
-        const invoices = invRes.data || [];
-        const totalRev = invoices.reduce((acc, curr) => acc + (Number(curr.grand_total) || 0), 0);
+        const invoices = (invRes.data || []).filter(
+          (invoice) =>
+            !invoice.invoice_cancelled_at &&
+            invoice.payment_status !== 'Cancelled'
+        );
+        const totalRev = invoices.reduce(
+          (acc, curr) => acc + (Number(curr.grand_total) || 0),
+          0
+        );
 
         setMetrics({
           inquiriesCount: (inqRes.data || []).length,
@@ -36,8 +61,10 @@ export default function AdminDashboard({ onNavigate, company }) {
           totalRevenue: totalRev
         });
 
+        setRecentInvoices(invoices.slice(0, 5));
         setHealth(healthRes);
       } catch (err) {
+        setLoadError(true);
         console.error('Error loading admin dashboard stats:', err);
       } finally {
         setLoading(false);
@@ -47,157 +74,192 @@ export default function AdminDashboard({ onNavigate, company }) {
     loadStats();
   }, []);
 
+  const metricsCards = [
+    {
+      label: 'Gross tax invoiced',
+      value: inr.format(metrics.totalRevenue),
+      detail: `${metrics.invoicesCount} issued invoices`,
+      icon: Receipt,
+      route: 'billing'
+    },
+    {
+      label: 'RFQ inquiries',
+      value: metrics.inquiriesCount,
+      detail: 'Sales and CRM',
+      icon: Mail,
+      route: 'inquiries'
+    },
+    {
+      label: 'Catalogue entries',
+      value: metrics.productsCount,
+      detail: 'Products and services',
+      icon: Layers,
+      route: 'products'
+    },
+    {
+      label: 'Machinery records',
+      value: metrics.machineryCount,
+      detail: 'Machine shop fleet',
+      icon: Cpu,
+      route: 'machinery'
+    }
+  ];
+
   return (
-    <div className="space-y-8">
-      {/* Top Welcome Banner */}
-      <div className="p-6 rounded-2xl bg-gradient-to-r from-steel-900 via-steel-900 to-steel-950 border border-slate-800 shadow-xl flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="space-y-1">
-          <div className="inline-flex items-center space-x-2 text-xs font-mono font-bold text-brand-orange uppercase">
-            <span>Plant Management Console</span>
-          </div>
-          <h2 className="text-2xl font-black text-white">
-            Welcome to {company.company_name || 'Sri Sakthi Industries'} Command Center
-          </h2>
-          <p className="text-xs text-slate-400">
-            Node.js runtime connected to local PostgreSQL database <span className="font-mono text-slate-300 font-semibold">{health?.database || 'srisakthi_db'}</span> on port <span className="font-mono text-brand-orange font-bold">{health?.dbPort || 5433}</span>.
-          </p>
+    <div className="office-dashboard">
+      <div className="office-page-head">
+        <div>
+          <h1>Command Center</h1>
+          <p>{company.display_name || company.company_name}</p>
         </div>
-
-        <div className="flex items-center space-x-3">
+        <div className="office-page-actions">
+          <span className="office-health" data-online={health?.status === 'UP'}>
+            <span />
+            {loading
+              ? 'Checking service'
+              : health?.status === 'UP'
+                ? 'Service online'
+                : 'Service unavailable'}
+          </span>
           <button
+            type="button"
+            className="office-button office-primary"
             onClick={() => onNavigate('billing')}
-            className="px-4 py-2 bg-brand-orange hover:bg-brand-darkOrange text-white font-bold rounded-xl text-xs shadow-lg shadow-brand-orange/20 transition-all flex items-center space-x-1.5"
           >
-            <Receipt className="w-3.5 h-3.5" />
-            <span>Create Invoice</span>
+            <Receipt size={17} aria-hidden="true" /> Billing & invoicing
           </button>
+        </div>
+      </div>
+      {loadError && (
+        <p role="alert">
+          The overview could not load. Open an individual section to check its
+          records.
+        </p>
+      )}
+      <div className="office-metrics" aria-busy={loading}>
+        {metricsCards.map(({ label, value, detail, icon: Icon, route }) => (
           <button
-            onClick={() => onNavigate('company')}
-            className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold rounded-xl text-xs transition-colors"
+            type="button"
+            className="office-metric"
+            key={route}
+            onClick={() => onNavigate(route)}
           >
-            Edit Branding
+            <span className="office-metric-top">
+              {label}
+              <span className="office-metric-icon">
+                <Icon size={18} aria-hidden="true" />
+              </span>
+            </span>
+            <strong>{loading || loadError ? '—' : value}</strong>
+            <span className="office-metric-detail">{detail}</span>
           </button>
-        </div>
+        ))}
       </div>
 
-      {/* KPI Cards Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-        <div
-          onClick={() => onNavigate('inquiries')}
-          className="bg-steel-900 border border-slate-800 hover:border-brand-orange/40 p-5 rounded-2xl cursor-pointer transition-all shadow-lg group"
+      <div className="office-dashboard-columns">
+        <section
+          className="office-card office-recent"
+          aria-labelledby="office-recent-heading"
         >
-          <div className="flex items-center justify-between mb-3">
-            <span className="text-xs font-mono text-slate-400 uppercase font-semibold">RFQ Inquiries</span>
-            <div className="p-2 bg-brand-orange/15 text-brand-orange rounded-xl">
-              <Mail className="w-4 h-4" />
+          <div className="office-card-heading">
+            <h2 id="office-recent-heading">Recent invoices</h2>
+            <button
+              type="button"
+              className="office-text-button"
+              onClick={() => onNavigate('billing')}
+            >
+              View ledger <ArrowRight size={15} aria-hidden="true" />
+            </button>
+          </div>
+          {loading || !recentInvoices.length ? (
+            <p className="office-empty">
+              {loading
+                ? 'Loading invoices…'
+                : loadError
+                  ? 'Invoice data is unavailable.'
+                  : 'No issued invoices yet.'}
+            </p>
+          ) : (
+            <div className="office-table-scroll">
+              <table className="office-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Invoice</th>
+                    <th scope="col">Customer</th>
+                    <th scope="col">Payment status</th>
+                    <th scope="col">Total</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {recentInvoices.map((invoice) => (
+                    <tr key={invoice.id}>
+                      <td>
+                        <strong>{invoice.invoice_number}</strong>
+                      </td>
+                      <td>{invoice.customer_name}</td>
+                      <td>
+                        <span
+                          className="office-status"
+                          data-paid={invoice.payment_status === 'Paid'}
+                        >
+                          {invoice.payment_status || 'Unpaid'}
+                        </span>
+                      </td>
+                      <td>{inr.format(invoice.grand_total)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
-          </div>
-          <div className="text-3xl font-black text-white font-mono group-hover:text-brand-orange transition-colors">
-            {metrics.inquiriesCount}
-          </div>
-          <p className="text-[11px] text-slate-400 mt-1">Pending Drawing Reviews & Quotes</p>
-        </div>
-
-        <div
-          onClick={() => onNavigate('products')}
-          className="bg-steel-900 border border-slate-800 hover:border-sky-500/40 p-5 rounded-2xl cursor-pointer transition-all shadow-lg group"
+          )}
+        </section>
+        <section
+          className="office-card"
+          aria-labelledby="office-shortcuts-heading"
         >
-          <div className="flex items-center justify-between mb-3">
-            <span className="text-xs font-mono text-slate-400 uppercase font-semibold">Catalog Components</span>
-            <div className="p-2 bg-sky-500/15 text-sky-400 rounded-xl">
-              <Layers className="w-4 h-4" />
-            </div>
+          <div className="office-card-heading">
+            <h2 id="office-shortcuts-heading">Quick access</h2>
           </div>
-          <div className="text-3xl font-black text-white font-mono group-hover:text-sky-400 transition-colors">
-            {metrics.productsCount}
+          <div className="office-shortcuts">
+            {[
+              [
+                Receipt,
+                'Job work billing',
+                'Review unbilled delivery challans',
+                'job-work-billing'
+              ],
+              [
+                Wallet,
+                'Payments & receivables',
+                'Record receipts and check balances',
+                'erp-payments'
+              ],
+              [
+                SlidersHorizontal,
+                'Company settings',
+                'Manage identity and invoice details',
+                'company'
+              ]
+            ].map(([Icon, label, detail, route]) => (
+              <button
+                type="button"
+                key={route}
+                onClick={() => onNavigate(route)}
+              >
+                <span className="office-metric-icon">
+                  <Icon size={17} aria-hidden="true" />
+                </span>
+                <span>
+                  <strong>{label}</strong>
+                  <small>{detail}</small>
+                </span>
+                <ArrowRight size={15} aria-hidden="true" />
+              </button>
+            ))}
           </div>
-          <p className="text-[11px] text-slate-400 mt-1">CNC, VMC & Traub Offerings</p>
-        </div>
-
-        <div
-          onClick={() => onNavigate('machinery')}
-          className="bg-steel-900 border border-slate-800 hover:border-amber-500/40 p-5 rounded-2xl cursor-pointer transition-all shadow-lg group"
-        >
-          <div className="flex items-center justify-between mb-3">
-            <span className="text-xs font-mono text-slate-400 uppercase font-semibold">Machinery Fleet</span>
-            <div className="p-2 bg-amber-500/15 text-amber-400 rounded-xl">
-              <Cpu className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="text-3xl font-black text-white font-mono group-hover:text-amber-400 transition-colors">
-            {metrics.machineryCount}
-          </div>
-          <p className="text-[11px] text-slate-400 mt-1">Installed Mazak, Doosan & Traubs</p>
-        </div>
-
-        <div
-          onClick={() => onNavigate('billing')}
-          className="bg-steel-900 border border-slate-800 hover:border-emerald-500/40 p-5 rounded-2xl cursor-pointer transition-all shadow-lg group"
-        >
-          <div className="flex items-center justify-between mb-3">
-            <span className="text-xs font-mono text-slate-400 uppercase font-semibold">Gross Tax Invoiced</span>
-            <div className="p-2 bg-emerald-500/15 text-emerald-400 rounded-xl">
-              <Receipt className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="text-2xl font-black text-emerald-400 font-mono">
-            ₹{metrics.totalRevenue.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
-          </div>
-          <p className="text-[11px] text-slate-400 mt-1">{metrics.invoicesCount} Invoices in Database</p>
-        </div>
+        </section>
       </div>
-
-      {/* Quick Action Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <div
-          onClick={() => onNavigate('company')}
-          className="p-6 rounded-2xl bg-steel-950 border border-slate-800 hover:border-slate-700 cursor-pointer transition-all group"
-        >
-          <h3 className="font-bold text-white text-base mb-1 group-hover:text-brand-orange transition-colors">
-            Update Company Name & Logo
-          </h3>
-          <p className="text-xs text-slate-400 mb-4 leading-relaxed">
-            Change the official company name, upload high-res transparent logo, update plant SIDCO address, GSTIN and phone.
-          </p>
-          <span className="text-xs text-brand-orange font-bold flex items-center space-x-1">
-            <span>Configure Identity</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </span>
-        </div>
-
-        <div
-          onClick={() => onNavigate('content')}
-          className="p-6 rounded-2xl bg-steel-950 border border-slate-800 hover:border-slate-700 cursor-pointer transition-all group"
-        >
-          <h3 className="font-bold text-white text-base mb-1 group-hover:text-sky-400 transition-colors">
-            Edit Landing Hero & Narrative
-          </h3>
-          <p className="text-xs text-slate-400 mb-4 leading-relaxed">
-            Edit main headlines, sub-headlines, key metric counters (years of experience, ±0.005mm accuracy), and mission/vision.
-          </p>
-          <span className="text-xs text-sky-400 font-bold flex items-center space-x-1">
-            <span>Edit Content</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </span>
-        </div>
-
-        <div
-          onClick={() => onNavigate('pgadmin')}
-          className="p-6 rounded-2xl bg-steel-950 border border-slate-800 hover:border-slate-700 cursor-pointer transition-all group"
-        >
-          <h3 className="font-bold text-white text-base mb-1 group-hover:text-amber-400 transition-colors">
-            PostgreSQL & pgAdmin 4 Access
-          </h3>
-          <p className="text-xs text-slate-400 mb-4 leading-relaxed">
-            Direct host and port connection credentials (password <code>Beon@994182</code>) to connect pgAdmin 4 to the live database.
-          </p>
-          <span className="text-xs text-amber-400 font-bold flex items-center space-x-1">
-            <span>View pgAdmin Credentials</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </span>
-        </div>
-      </div>
+      <ErpDashboard company={company} onNavigate={onNavigate} />
     </div>
   );
 }
-

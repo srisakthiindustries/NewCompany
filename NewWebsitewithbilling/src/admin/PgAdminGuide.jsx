@@ -32,9 +32,8 @@ export default function PgAdminGuide() {
   const connectionDetails = [
     { label: 'Host name / address', value: '127.0.0.1' },
     { label: 'Port', value: health?.dbPort ? String(health.dbPort) : '5433' },
-    { label: 'Maintenance database', value: 'srisakthi_db' },
+    { label: 'Maintenance database', value: 'Configured database' },
     { label: 'Username', value: 'postgres' },
-    { label: 'Password', value: 'Beon@994182' },
   ];
 
   return (
@@ -43,7 +42,7 @@ export default function PgAdminGuide() {
         <div>
           <h2 className="text-2xl font-black text-white">PostgreSQL & pgAdmin 4 Local Integration</h2>
           <p className="text-xs text-slate-400 font-mono">
-            Connect pgAdmin 4 or any SQL GUI directly to the active Sri Sakthi database cluster.
+            Connect pgAdmin 4 or any SQL GUI directly to the active Company database cluster.
           </p>
         </div>
 
@@ -76,7 +75,7 @@ export default function PgAdminGuide() {
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs bg-slate-950 p-4 rounded-xl border border-slate-800">
           <div>
             <div className="text-slate-500 font-mono">Connected Database</div>
-            <div className="font-bold text-white mt-0.5">{health?.database || 'srisakthi_db'}</div>
+            <div className="font-bold text-white mt-0.5">{health?.database || 'Configured database'}</div>
           </div>
           <div>
             <div className="text-slate-500 font-mono">Active Port</div>
@@ -101,7 +100,7 @@ export default function PgAdminGuide() {
         </div>
 
         <p className="text-xs text-slate-300">
-          Open <strong>pgAdmin 4</strong> on your machine, right-click <strong>Servers &gt; Register &gt; Server...</strong>, name it <code>Sri Sakthi Local</code>, and enter these connection details in the <strong>Connection</strong> tab:
+          Open <strong>pgAdmin 4</strong> on your machine, right-click <strong>Servers &gt; Register &gt; Server...</strong>, name it <code>Company Local</code>, and enter these connection details in the <strong>Connection</strong> tab:
         </p>
 
         <div className="space-y-3 font-mono text-xs">
@@ -135,9 +134,9 @@ export default function PgAdminGuide() {
             </span>
           </div>
           <div className="p-2.5 bg-black rounded font-mono text-xs text-emerald-400 flex items-center justify-between overflow-x-auto">
-            <span>&amp; "C:\Program Files\PostgreSQL\18\bin\psql.exe" -h 127.0.0.1 -p {health?.dbPort || 5433} -U postgres -d srisakthi_db</span>
+            <span>&amp; "C:\Program Files\PostgreSQL\18\bin\psql.exe" -h 127.0.0.1 -p {health?.dbPort || 5433} -U postgres -d Configured database</span>
             <button
-              onClick={() => copyToClipboard(`& "C:\\Program Files\\PostgreSQL\\18\\bin\\psql.exe" -h 127.0.0.1 -p ${health?.dbPort || 5433} -U postgres -d srisakthi_db`, 'cli')}
+              onClick={() => copyToClipboard(`& "C:\\Program Files\\PostgreSQL\\18\\bin\\psql.exe" -h 127.0.0.1 -p ${health?.dbPort || 5433} -U postgres -d Configured database`, 'cli')}
               className="text-slate-400 hover:text-white ml-2"
             >
               <Copy className="w-3.5 h-3.5" />

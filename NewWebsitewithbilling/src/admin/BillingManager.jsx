@@ -1,13 +1,23 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Plus, Printer, Trash2, CheckCircle2, FileText, ArrowLeft, Building2, User, Check, X } from 'lucide-react';
 import { api } from '../services/api';
+import ErpDocument from './ErpDocument';
+import { request } from '../services/platform';
+import GstInvoiceFields, { GstInvoiceMetadata } from './GstInvoiceFields';
+import GstDocuments from './GstDocuments';
+import { gstTreatment } from '../services/gst-treatments';
 
-export default function BillingManager({ company }) {
+export default function BillingManager({ company, createRequested, onCreateHandled }) {
   const [invoices, setInvoices] = useState([]);
   const [customers, setCustomers] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [invoiceSearch, setInvoiceSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
   const [activeView, setActiveView] = useState('list'); // 'list' | 'create' | 'view_invoice'
   const [selectedInvoice, setSelectedInvoice] = useState(null);
+  const [cancelling, setCancelling] = useState(false);
+  const [cancelError, setCancelError] = useState('');
+  const [cancelBusy, setCancelBusy] = useState(false);
 
   // New Invoice Form State
   const [customersList, setCustomersList] = useState([]);
@@ -20,15 +30,17 @@ export default function BillingManager({ company }) {
   const [customerGstin, setCustomerGstin] = useState('');
   const [billingAddress, setBillingAddress] = useState('');
   const [isInterstate, setIsInterstate] = useState(false);
-  const [notes, setNotes] = useState('Goods once sold will not be taken back. Interest @18% p.a. will be charged for delayed payments.');
+  const [branches, setBranches] = useState([]);
+  const [taxMode, setTaxMode] = useState('');
+  const [notes, setNotes] = useState(company.invoice_terms || '');
 
   const [items, setItems] = useState([
     {
-      item_desc: 'CNC Turn-Milled Spline Shaft (EN24 Hardened)',
-      hsn_sac: '8483',
-      quantity: 100,
+      item_desc: '',
+      hsn_sac: '',
+      quantity: 1,
       uom: 'NOS',
-      rate: 450,
+      rate: 0,
       gst_rate: 18
     }
   ]);
@@ -36,6 +48,7 @@ export default function BillingManager({ company }) {
   useEffect(() => {
     loadInvoices();
     loadCustomers();
+    request('documents/branches').then(setBranches).catch(() => setBranches([]));
   }, []);
 
   const loadInvoices = async () => {
@@ -60,15 +73,21 @@ export default function BillingManager({ company }) {
     }
   };
 
-  const openCreateInvoice = async () => {
+  const openCreateInvoice = useCallback(async () => {
     try {
       const numRes = await api.getNextInvoiceNumber();
-      setInvoiceNumber(numRes.nextInvoiceNumber || `SSI/INV/${new Date().getFullYear()}/0001`);
+      setInvoiceNumber(numRes.nextInvoiceNumber || `INV/${new Date().getFullYear()}/0001`);
     } catch (err) {
-      setInvoiceNumber(`SSI/INV/${new Date().getFullYear()}/0001`);
+      setInvoiceNumber(`INV/${new Date().getFullYear()}/0001`);
     }
     setActiveView('create');
-  };
+  }, []);
+
+  useEffect(() => {
+    if (!createRequested) return;
+    onCreateHandled(null);
+    if (activeView !== 'create') openCreateInvoice();
+  }, [activeView, createRequested, onCreateHandled, openCreateInvoice]);
 
   const handleCustomerSelect = (e) => {
     const custId = e.target.value;
@@ -78,8 +97,9 @@ export default function BillingManager({ company }) {
       setCustomerName(found.company_name || found.customer_name);
       setCustomerGstin(found.gstin || '');
       setBillingAddress(found.billing_address || '');
-      setIsInterstate(found.state_code && found.state_code !== '33');
+      setIsInterstate(Boolean(found.state_code && company.gstin && found.state_code !== company.gstin.slice(0, 2)));
     }
+    setTaxMode('');
   };
 
   const handleAddItem = () => {
@@ -132,6 +152,9 @@ export default function BillingManager({ company }) {
   };
 
   const totals = calculateTotals();
+  const classified = Boolean(taxMode || gstTreatment(customers.find((entry) => String(entry.id) === selectedCustomerId)?.gst_treatment));
+  const issuer = selectedInvoice?.issuer_snapshot || company;
+  const issuerName = issuer.legal_name || issuer.company_name || issuer.display_name;
 
   const handleSaveInvoice = async (e) => {
     e.preventDefault();
@@ -141,7 +164,9 @@ export default function BillingManager({ company }) {
     }
 
     try {
+      const taxFields = Object.fromEntries(new FormData(e.currentTarget));
       const payload = {
+        ...taxFields,
         invoice_number: invoiceNumber,
         invoice_date: invoiceDate,
         due_date: dueDate || null,
@@ -150,7 +175,7 @@ export default function BillingManager({ company }) {
         customer_name: customerName,
         customer_gstin: customerGstin,
         billing_address: billingAddress,
-        place_of_supply: isInterstate ? 'Inter-State' : 'Tamil Nadu (33)',
+        place_of_supply: isInterstate ? 'Inter-State' : company.state,
         items: items,
         is_interstate: isInterstate,
         notes: notes
@@ -166,9 +191,28 @@ export default function BillingManager({ company }) {
   };
 
   const handleViewInvoice = (inv) => {
+    setCancelling(false);
+    setCancelError('');
     setSelectedInvoice(inv);
     setActiveView('view_invoice');
   };
+
+  async function cancelJobWorkInvoice(event) {
+    event.preventDefault();
+    setCancelBusy(true);
+    setCancelError('');
+    try {
+      const reason = new FormData(event.currentTarget).get('reason');
+      const result = await request(`erp/billing/invoices/${selectedInvoice.id}/cancel`, 'POST', { reason });
+      setSelectedInvoice(current => ({ ...current, invoice_cancelled_at: result.cancelled_at }));
+      setCancelling(false);
+      await loadInvoices();
+    } catch (error) {
+      setCancelError(error.message);
+    } finally {
+      setCancelBusy(false);
+    }
+  }
 
   const handlePrint = () => {
     window.print();
@@ -193,37 +237,54 @@ export default function BillingManager({ company }) {
     }
   };
 
+  const normalizedSearch = invoiceSearch.trim().toLowerCase();
+  const visibleInvoices = invoices.filter(invoice => {
+    const status = invoice.invoice_cancelled_at ? 'Cancelled' : invoice.payment_status || 'Unpaid';
+    return (!statusFilter || status === statusFilter) && (!normalizedSearch ||
+      [invoice.invoice_number, invoice.customer_name, invoice.challan_number].some(value =>
+        value?.toLowerCase().includes(normalizedSearch)));
+  });
+
   return (
     <div className="space-y-6">
       {/* View: List Invoices */}
       {activeView === 'list' && (
-        <div className="space-y-6">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-slate-800 gap-4">
+        <div className="office-invoice-ledger space-y-5">
+          <div className="office-page-head">
             <div>
-              <h2 className="text-2xl font-black text-white">GST Billing & Tax Invoicing System</h2>
-              <p className="text-xs text-slate-400 font-mono">
-                Generate official tax invoices, calculate CGST/SGST/IGST, track DC delivery challans, and print.
-              </p>
+              <h1>Tax invoices</h1>
+              <p>Review issued invoices, payment status and delivery challan references.</p>
             </div>
 
             <button
               onClick={openCreateInvoice}
-              className="inline-flex items-center space-x-2 px-5 py-2.5 bg-brand-orange hover:bg-brand-darkOrange text-white font-bold rounded-xl text-xs sm:text-sm shadow-lg shadow-brand-orange/20 transition-all"
+              className="office-button office-primary"
             >
               <Plus className="w-4 h-4" />
               <span>Create New Tax Invoice</span>
             </button>
           </div>
 
+          <section className="office-card" aria-label="Invoice ledger">
+          <div className="office-ledger-toolbar">
+            <input type="search" aria-label="Search invoices" placeholder="Search invoice, customer or challan" value={invoiceSearch} onChange={event => setInvoiceSearch(event.target.value)} />
+            <select aria-label="Filter by payment status" value={statusFilter} onChange={event => setStatusFilter(event.target.value)}>
+              <option value="">All statuses</option>
+              {['Unpaid', 'Partially Paid', 'Paid', 'Cancelled'].map(status => <option key={status}>{status}</option>)}
+            </select>
+            {!loading && <span>{visibleInvoices.length} {visibleInvoices.length === 1 ? 'invoice' : 'invoices'}</span>}
+          </div>
           {loading ? (
-            <div className="text-center py-12 text-slate-500 text-sm">Loading billing ledger from PostgreSQL...</div>
+            <div role="status" className="office-empty">Loading invoices…</div>
           ) : invoices.length === 0 ? (
-            <div className="text-center py-12 text-slate-500 text-sm">No invoices found. Click Create New Tax Invoice above.</div>
+            <div className="office-empty">No invoices have been issued yet.</div>
+          ) : visibleInvoices.length === 0 ? (
+            <div className="office-empty">No invoices match the selected filters.</div>
           ) : (
-            <div className="bg-steel-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
+            <div>
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="bg-slate-950 text-slate-400 font-mono uppercase text-[11px] border-b border-slate-800">
+                <table className="office-table">
+                  <thead>
                     <tr>
                       <th className="px-5 py-3.5">Invoice No</th>
                       <th className="px-5 py-3.5">Date</th>
@@ -236,7 +297,7 @@ export default function BillingManager({ company }) {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-800 text-slate-200">
-                    {invoices.map((inv) => (
+                    {visibleInvoices.map((inv) => (
                       <tr key={inv.id} className="hover:bg-slate-800/50 transition-colors">
                         <td className="px-5 py-4 font-mono font-bold text-brand-orange">
                           {inv.invoice_number}
@@ -260,8 +321,10 @@ export default function BillingManager({ company }) {
                           ₹{Number(inv.grand_total).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                         </td>
                         <td className="px-5 py-4 text-center">
-                          <select
+                          {inv.invoice_cancelled_at && <p className="font-semibold text-rose-400">Invoice cancelled</p>}
+                          <select aria-label={`Payment status for ${inv.invoice_number}`}
                             value={inv.payment_status || 'Unpaid'}
+                            disabled={Boolean(inv.annexure_id)}
                             onChange={(e) => handleStatusChange(inv.id, e.target.value)}
                             className={`px-2 py-1 rounded text-[11px] font-mono font-bold border ${
                               inv.payment_status === 'Paid'
@@ -286,6 +349,7 @@ export default function BillingManager({ company }) {
                           </button>
                           <button
                             onClick={() => handleDelete(inv.id, inv.invoice_number)}
+                            disabled={Boolean(inv.annexure_id)}
                             className="p-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/30 text-rose-400 transition-colors"
                             title="Delete"
                           >
@@ -299,30 +363,33 @@ export default function BillingManager({ company }) {
               </div>
             </div>
           )}
+          </section>
         </div>
       )}
 
       {/* View: Create Invoice */}
       {activeView === 'create' && (
-        <div className="space-y-6">
-          <div className="flex items-center justify-between pb-4 border-b border-slate-800">
+        <section className="platform-panel office-record-view">
+          <div className="office-section-heading">
+            <h2>Generate GST Tax Invoice</h2>
             <button
+              type="button"
               onClick={() => setActiveView('list')}
-              className="inline-flex items-center space-x-1.5 text-xs text-slate-400 hover:text-white"
+              className="office-button"
             >
               <ArrowLeft className="w-4 h-4" />
               <span>Back to Invoice Ledger</span>
             </button>
-            <h2 className="text-xl font-black text-white">Generate GST Tax Invoice</h2>
           </div>
 
-          <form onSubmit={handleSaveInvoice} className="space-y-6">
+          <form onSubmit={handleSaveInvoice} className="office-record-form">
             {/* Header Form */}
             <div className="bg-steel-900 border border-slate-800 rounded-2xl p-6 space-y-4 text-xs">
               <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
                 <div>
-                  <label className="block text-slate-300 font-medium mb-1">Invoice Number *</label>
+                  <label htmlFor="invoice-number" className="block text-slate-300 font-medium mb-1">Invoice number *</label>
                   <input
+                    id="invoice-number"
                     type="text"
                     required
                     value={invoiceNumber}
@@ -332,8 +399,9 @@ export default function BillingManager({ company }) {
                 </div>
 
                 <div>
-                  <label className="block text-slate-300 font-medium mb-1">Invoice Date *</label>
+                  <label htmlFor="invoice-issued-on" className="block text-slate-300 font-medium mb-1">Invoice date *</label>
                   <input
+                    id="invoice-issued-on"
                     type="date"
                     required
                     value={invoiceDate}
@@ -343,8 +411,9 @@ export default function BillingManager({ company }) {
                 </div>
 
                 <div>
-                  <label className="block text-slate-300 font-medium mb-1">Due Date</label>
+                  <label htmlFor="invoice-due-on" className="block text-slate-300 font-medium mb-1">Due date</label>
                   <input
+                    id="invoice-due-on"
                     type="date"
                     value={dueDate}
                     onChange={(e) => setDueDate(e.target.value)}
@@ -353,8 +422,9 @@ export default function BillingManager({ company }) {
                 </div>
 
                 <div>
-                  <label className="block text-slate-300 font-medium mb-1">Delivery Challan (DC) Ref</label>
+                  <label htmlFor="invoice-challan-reference" className="block text-slate-300 font-medium mb-1">Delivery challan reference</label>
                   <input
+                    id="invoice-challan-reference"
                     type="text"
                     value={challanNumber}
                     onChange={(e) => setChallanNumber(e.target.value)}
@@ -367,8 +437,9 @@ export default function BillingManager({ company }) {
               {/* Customer Selector */}
               <div className="pt-2 border-t border-slate-800 grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div>
-                  <label className="block text-slate-300 font-medium mb-1">Select Customer Account</label>
+                  <label htmlFor="invoice-customer-account" className="block text-slate-300 font-medium mb-1">Customer account</label>
                   <select
+                    id="invoice-customer-account"
                     value={selectedCustomerId}
                     onChange={handleCustomerSelect}
                     className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-brand-orange"
@@ -383,8 +454,9 @@ export default function BillingManager({ company }) {
                 </div>
 
                 <div>
-                  <label className="block text-slate-300 font-medium mb-1">Customer / Company Name *</label>
+                  <label htmlFor="invoice-customer-name" className="block text-slate-300 font-medium mb-1">Customer or company name *</label>
                   <input
+                    id="invoice-customer-name"
                     type="text"
                     required
                     value={customerName}
@@ -395,8 +467,9 @@ export default function BillingManager({ company }) {
                 </div>
 
                 <div>
-                  <label className="block text-slate-300 font-medium mb-1">Customer GSTIN</label>
+                  <label htmlFor="invoice-customer-gstin" className="block text-slate-300 font-medium mb-1">Customer GSTIN</label>
                   <input
+                    id="invoice-customer-gstin"
                     type="text"
                     value={customerGstin}
                     onChange={(e) => setCustomerGstin(e.target.value)}
@@ -407,8 +480,9 @@ export default function BillingManager({ company }) {
               </div>
 
               <div>
-                <label className="block text-slate-300 font-medium mb-1">Customer Billing Address</label>
+                <label htmlFor="invoice-billing-address" className="block text-slate-300 font-medium mb-1">Billing address</label>
                 <textarea
+                  id="invoice-billing-address"
                   rows={2}
                   value={billingAddress}
                   onChange={(e) => setBillingAddress(e.target.value)}
@@ -417,7 +491,16 @@ export default function BillingManager({ company }) {
                 ></textarea>
               </div>
 
-              <div className="flex items-center space-x-2 pt-1">
+              <GstInvoiceFields
+                key={selectedCustomerId}
+                customer={customers.find((entry) => String(entry.id) === selectedCustomerId)}
+                branches={branches}
+                allowNonTaxable={items.every((item) => Number(item.gst_rate) === 0)}
+                onChange={(event) => {
+                  if (event.target.name === 'tax_treatment') setTaxMode(event.target.value);
+                }}
+              />
+              {!classified && <div className="flex items-center space-x-2 pt-1">
                 <input
                   type="checkbox"
                   id="interstate"
@@ -428,7 +511,7 @@ export default function BillingManager({ company }) {
                 <label htmlFor="interstate" className="text-slate-300 font-medium cursor-pointer">
                   Inter-State Supply (Apply Integrated IGST instead of CGST + SGST)
                 </label>
-              </div>
+              </div>}
             </div>
 
             {/* Line Items Table */}
@@ -495,7 +578,7 @@ export default function BillingManager({ company }) {
                       </div>
 
                       <div className="col-span-6 sm:col-span-2">
-                        <label className="block text-[10px] text-slate-500 mb-0.5">Unit Rate (₹)</label>
+                        <label className="block text-[10px] text-slate-500 mb-0.5">{classified ? 'Unit rate (invoice currency)' : 'Unit Rate (₹)'}</label>
                         <input
                           type="number"
                           step="0.01"
@@ -505,11 +588,16 @@ export default function BillingManager({ company }) {
                         />
                       </div>
 
-                      <div className="col-span-6 sm:col-span-2 flex items-center justify-between">
-                        <div>
+                      <div className="col-span-6 sm:col-span-2 flex items-center justify-between gap-2">
+                        {classified ? <label className="w-full">
+                          <span className="text-[10px] text-slate-400">GST rate (%)</span>
+                          <input type="number" min="0" max="100" step="0.01" required value={item.gst_rate}
+                            onChange={(event) => handleItemChange(idx, 'gst_rate', event.target.value)}
+                            className="w-full rounded border border-slate-700 bg-slate-900 px-2 py-1.5" />
+                        </label> : <div>
                           <div className="text-[10px] text-slate-500">Total (Inc. GST)</div>
                           <div className="font-mono font-bold text-white text-xs">₹{lineTotal.toFixed(2)}</div>
-                        </div>
+                        </div>}
 
                         {items.length > 1 && (
                           <button
@@ -538,6 +626,7 @@ export default function BillingManager({ company }) {
                   ></textarea>
                 </div>
 
+                {classified ? <p className="text-sm">The ERP validates GST eligibility and calculates the final INR tax and totals when you issue the invoice.</p> :
                 <div className="w-full sm:w-80 bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-2 text-xs font-mono">
                   <div className="flex justify-between">
                     <span className="text-slate-400">Taxable Subtotal:</span>
@@ -571,7 +660,7 @@ export default function BillingManager({ company }) {
                     <span>Grand Total:</span>
                     <span>₹{totals.grandTotal.toLocaleString('en-IN')}.00</span>
                   </div>
-                </div>
+                </div>}
               </div>
 
               <div className="pt-4 flex justify-end space-x-3">
@@ -591,7 +680,7 @@ export default function BillingManager({ company }) {
               </div>
             </div>
           </form>
-        </div>
+        </section>
       )}
 
       {/* View: Print / View Tax Invoice */}
@@ -615,39 +704,54 @@ export default function BillingManager({ company }) {
             </button>
           </div>
 
-          {/* Printable Formal Invoice Paper (White Background with Sri Sakthi letterhead) */}
+          {/* Printable Formal Invoice Paper (White Background with company letterhead) */}
+          {selectedInvoice.annexure_id && <ErpDocument key={`${selectedInvoice.annexure_id}-${selectedInvoice.invoice_cancelled_at}`} id={selectedInvoice.annexure_id} label="Preview Delivery Challan annexure" />}
+          {selectedInvoice.annexure_id && !selectedInvoice.invoice_cancelled_at && <div className="no-print space-y-2">
+            {cancelError && <p role="alert">{cancelError}</p>}
+            {cancelling ? <form onSubmit={cancelJobWorkInvoice} className="space-y-2">
+              <label className="block">Cancellation reason<textarea required name="reason" className="block w-full rounded border bg-steel-950 p-2" /></label>
+              <button type="submit" disabled={cancelBusy} className="mr-3 underline">Confirm cancellation</button>
+              <button type="button" disabled={cancelBusy} className="underline" onClick={() => setCancelling(false)}>Keep invoice</button>
+            </form> : <button type="button" className="underline" onClick={() => setCancelling(true)}>Cancel job work invoice</button>}
+          </div>}
+          {selectedInvoice.gst_details?.supply_type && !selectedInvoice.invoice_cancelled_at && (
+            <div className="no-print"><GstDocuments key={selectedInvoice.id} kind="invoices" id={selectedInvoice.id} /></div>
+          )}
           <div className="invoice-paper bg-white text-black p-8 sm:p-12 rounded-2xl shadow-2xl max-w-4xl mx-auto border border-slate-300 font-sans text-xs">
             {/* Top Header */}
             <div className="border-b-2 border-black pb-4 mb-4 flex justify-between items-start">
               <div className="flex items-center space-x-4">
-                <img
-                  src={company.logo_url || '/assets/logo300 x 100.png'}
-                  alt={company.company_name}
+                {issuer.logo_url && <img
+                  src={issuer.logo_url}
+                  alt={issuer.brand_name || issuerName}
                   className="h-14 w-auto object-contain filter contrast-125"
                   onError={(e) => {
                     e.target.onerror = null;
-                    e.target.src = '/assets/logo300 x 100.png';
+                    e.target.hidden = true;
                   }}
-                />
+                />}
                 <div>
                   <h1 className="text-xl font-black text-black tracking-tight uppercase">
-                    {company.company_name || 'Sri Sakthi Industries'}
+                    {issuerName}
                   </h1>
                   <p className="text-[11px] text-gray-700 font-medium">
-                    {company.tagline || 'Precision Mechanical Engineering & Manufacturing Solutions'}
+                    {issuer.brand_name !== issuerName && issuer.brand_name ? issuer.brand_name : issuer.tagline}
                   </p>
                   <p className="text-[10px] text-gray-600 mt-0.5">
-                    {company.address_line1}, {company.address_line2}, {company.city} - {company.postal_code}, {company.state}
+                    {issuer.supplier_address || selectedInvoice.gst_details?.supplier_address || (selectedInvoice.issuing_branch_address
+                      ? `${selectedInvoice.issuing_branch} · ${selectedInvoice.issuing_branch_address}`
+                      : '') ||
+                      [issuer.address_line1, issuer.address_line2, issuer.city, issuer.postal_code, issuer.state].filter(Boolean).join(', ')}
                   </p>
                   <p className="text-[10px] text-gray-700 font-bold font-mono">
-                    GSTIN: {company.gstin} | PAN: {company.pan} | Phone: {company.phone_primary}
+                    GSTIN: {issuer.gstin || selectedInvoice.gst_details?.supplier_gstin} | PAN: {issuer.pan} | Phone: {issuer.phone_primary}
                   </p>
                 </div>
               </div>
 
               <div className="text-right">
                 <span className="inline-block px-3 py-1 bg-black text-white font-mono font-bold text-xs uppercase tracking-wider mb-2">
-                  TAX INVOICE
+                  {selectedInvoice.invoice_cancelled_at ? 'CANCELLED TAX INVOICE' : 'TAX INVOICE'}
                 </span>
                 <div className="text-[11px] font-mono">
                   <div><strong>Invoice No:</strong> {selectedInvoice.invoice_number}</div>
@@ -666,7 +770,7 @@ export default function BillingManager({ company }) {
                   Details of Receiver (Billed To):
                 </span>
                 <div className="font-bold text-sm text-black">{selectedInvoice.customer_name}</div>
-                <div className="text-gray-700 whitespace-pre-line mt-0.5">{selectedInvoice.billing_address || 'Chennai, Tamil Nadu'}</div>
+                <div className="text-gray-700 whitespace-pre-line mt-0.5">{selectedInvoice.billing_address}</div>
                 <div className="font-mono mt-1">
                   <strong>Customer GSTIN:</strong> {selectedInvoice.customer_gstin || 'Unregistered'}
                 </div>
@@ -676,13 +780,14 @@ export default function BillingManager({ company }) {
                 <span className="text-[10px] font-bold text-gray-500 uppercase font-mono block mb-1">
                   Supply Logistics Details:
                 </span>
-                <div><strong>Place of Supply:</strong> {selectedInvoice.place_of_supply || 'Tamil Nadu (33)'}</div>
+                <div><strong>Place of Supply:</strong> {selectedInvoice.place_of_supply}</div>
                 <div><strong>Reverse Charge:</strong> No</div>
                 <div><strong>Payment Status:</strong> <span className="font-bold">{selectedInvoice.payment_status}</span></div>
                 <div><strong>Due Date:</strong> {selectedInvoice.due_date ? new Date(selectedInvoice.due_date).toLocaleDateString() : 'Net 30 Days'}</div>
               </div>
             </div>
 
+            <GstInvoiceMetadata invoice={selectedInvoice} />
             {/* Itemized Table */}
             <table className="w-full border-collapse border border-gray-400 text-[11px] mb-4">
               <thead>
@@ -692,7 +797,7 @@ export default function BillingManager({ company }) {
                   <th className="border border-gray-400 p-2 text-center w-16">HSN/SAC</th>
                   <th className="border border-gray-400 p-2 text-center w-14">Qty</th>
                   <th className="border border-gray-400 p-2 text-center w-12">UOM</th>
-                  <th className="border border-gray-400 p-2 text-right w-20">Rate (₹)</th>
+                  <th className="border border-gray-400 p-2 text-right w-20">Rate ({selectedInvoice.gst_details?.rate_currency || 'INR'})</th>
                   <th className="border border-gray-400 p-2 text-right w-24">Taxable Amt</th>
                   <th className="border border-gray-400 p-2 text-right w-24">Total (₹)</th>
                 </tr>
@@ -737,8 +842,8 @@ export default function BillingManager({ company }) {
 
                 <div className="p-2 bg-gray-50 border border-gray-300 rounded text-[10px]">
                   <strong>Bank Payment Details:</strong><br />
-                  Bank: {company.bank_name || 'State Bank of India'} | A/c No: {company.bank_account_no || '309876543210'}<br />
-                  IFSC: {company.bank_ifsc || 'SBIN0001234'} | Branch: {company.bank_branch || 'Industrial Estate, Chennai'}
+                  Bank: {issuer.bank_name} | A/c No: {issuer.bank_account_no}<br />
+                  IFSC: {issuer.bank_ifsc} | Branch: {issuer.bank_branch}
                 </div>
 
                 <div className="text-[10px] text-gray-500 italic">
@@ -755,19 +860,19 @@ export default function BillingManager({ company }) {
                     </tr>
                     {Number(selectedInvoice.total_cgst) > 0 && (
                       <tr>
-                        <td className="py-1 text-gray-600">CGST (9%):</td>
+                        <td className="py-1 text-gray-600">CGST{selectedInvoice.cgst_rate ? ` (${Number(selectedInvoice.cgst_rate)}%)` : ''}</td>
                         <td className="py-1 text-right">₹{Number(selectedInvoice.total_cgst).toFixed(2)}</td>
                       </tr>
                     )}
                     {Number(selectedInvoice.total_sgst) > 0 && (
                       <tr>
-                        <td className="py-1 text-gray-600">SGST (9%):</td>
+                        <td className="py-1 text-gray-600">SGST{selectedInvoice.sgst_rate ? ` (${Number(selectedInvoice.sgst_rate)}%)` : ''}</td>
                         <td className="py-1 text-right">₹{Number(selectedInvoice.total_sgst).toFixed(2)}</td>
                       </tr>
                     )}
                     {Number(selectedInvoice.total_igst) > 0 && (
                       <tr>
-                        <td className="py-1 text-gray-600">IGST (18%):</td>
+                        <td className="py-1 text-gray-600">IGST{selectedInvoice.igst_rate ? ` (${Number(selectedInvoice.igst_rate)}%)` : ''}</td>
                         <td className="py-1 text-right">₹{Number(selectedInvoice.total_igst).toFixed(2)}</td>
                       </tr>
                     )}
@@ -787,12 +892,12 @@ export default function BillingManager({ company }) {
             {/* Signature Block */}
             <div className="pt-8 border-t border-gray-300 flex justify-between items-end text-[10px]">
               <div>
-                <p>Subject to Chennai Jurisdiction.</p>
+                <p>{issuer.jurisdiction}</p>
                 <p>This is a computer-generated tax invoice.</p>
               </div>
 
               <div className="text-right">
-                <p className="font-bold uppercase text-black mb-10">For {company.company_name || 'Sri Sakthi Industries'}</p>
+                <p className="font-bold uppercase text-black mb-10">For {issuerName}</p>
                 <div className="border-t border-black pt-1 w-48 inline-block font-mono">
                   Authorized Signatory
                 </div>

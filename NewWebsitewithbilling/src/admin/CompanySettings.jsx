@@ -96,7 +96,7 @@ export default function CompanySettings({ initialCompany, onUpdate }) {
                     className="max-h-16 max-w-full object-contain filter drop-shadow"
                     onError={(e) => {
                       e.target.onerror = null;
-                      e.target.src = '/assets/logo300 x 100.png';
+                      e.target.hidden = true;
                     }}
                   />
                 ) : (
@@ -135,7 +135,7 @@ export default function CompanySettings({ initialCompany, onUpdate }) {
                   name="company_name"
                   value={form.company_name || ''}
                   onChange={handleChange}
-                  placeholder="Sri Sakthi Industries"
+                  placeholder="Company name"
                   className="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-2 text-white font-bold text-base focus:outline-none focus:border-brand-orange"
                 />
               </div>
@@ -163,7 +163,7 @@ export default function CompanySettings({ initialCompany, onUpdate }) {
                   name="logo_url"
                   value={form.logo_url || ''}
                   onChange={handleChange}
-                  placeholder="/assets/logo300 x 100.png"
+                  placeholder="/assets/logo.png"
                   className="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-2 text-white font-mono text-xs focus:outline-none focus:border-brand-orange"
                 />
               </div>
@@ -171,6 +171,7 @@ export default function CompanySettings({ initialCompany, onUpdate }) {
           </div>
         </div>
 
+        <div className="grid gap-3 sm:grid-cols-2">{['favicon_url','working_hours','about_short','footer_text'].map(key=><label key={key} className="grid gap-1 capitalize">{key.replaceAll('_',' ')}<input className="bg-steel-950 border p-2 rounded" name={key} value={form[key] || ''} onChange={handleChange}/></label>)}</div>
         {/* Section 2: Contact & Official Communications */}
         <div className="bg-steel-900 border border-slate-800 rounded-2xl p-6 space-y-4">
           <div className="flex items-center space-x-2.5 text-sm font-bold text-white border-b border-slate-800 pb-3">

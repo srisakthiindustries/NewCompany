@@ -26,6 +26,7 @@ logfile*
 # Production Build outputs
 dist/
 build/
+.next/
 
 # Editor & OS files
 .vscode/
@@ -33,3 +34,5 @@ build/
 .DS_Store
 Thumbs.db
 
+
+!.env.example

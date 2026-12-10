@@ -1,11 +1,13 @@
 import React, { useState, useEffect } from 'react';
-import { Mail, Phone, Calendar, User, Search, Trash2, Edit3, CheckCircle2, Clock } from 'lucide-react';
+import { Mail, Phone, Calendar, User, Trash2, Edit3, CheckCircle2, Clock, Download } from 'lucide-react';
 import { api } from '../services/api';
+import { RfqQuotations } from './ErpOrders';
 
 export default function InquiriesManager() {
   const [inquiries, setInquiries] = useState([]);
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState('All');
+  const [quoteInquiry, setQuoteInquiry] = useState('');
   const [search, setSearch] = useState('');
   const [selectedInquiry, setSelectedInquiry] = useState(null);
   const [adminNotes, setAdminNotes] = useState('');
@@ -54,44 +56,34 @@ export default function InquiriesManager() {
     }
   };
 
-  const getStatusColor = (status) => {
-    switch (status) {
-      case 'New': return 'bg-brand-orange/15 text-brand-orange border-brand-orange/30';
-      case 'In Review': return 'bg-amber-500/15 text-amber-400 border-amber-500/30';
-      case 'Quoted': return 'bg-sky-500/15 text-sky-400 border-sky-500/30';
-      case 'Approved': return 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30';
-      default: return 'bg-slate-800 text-slate-400 border-slate-700';
+  const handleDownloadDrawing = async (inquiry) => {
+    try {
+      const blob = await api.getInquiryDrawing(inquiry.id);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = inquiry.drawing_filename;
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (err) {
+      alert(err.message);
     }
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-slate-800 gap-4">
-        <div>
-          <h2 className="text-2xl font-black text-white">RFQ Inquiries & Lead CRM</h2>
-          <p className="text-xs text-slate-400 font-mono">
-            Client requests for quotations, specifications, drawing submissions, and batch estimations.
-          </p>
-        </div>
-
-        {/* Search & Filter */}
-        <div className="flex items-center space-x-3">
-          <div className="relative">
-            <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-2.5" />
+    <section className="platform-panel office-record-view">
+      <h2>RFQ Inquiries & Lead CRM</h2>
+      <div className="office-filter-bar">
+          <label>Search inquiries
             <input
-              type="text"
-              placeholder="Search RFQ, name, company..."
+              type="search"
+              placeholder="RFQ, name or company"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="bg-slate-950 border border-slate-800 rounded-lg pl-8 pr-3 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-brand-orange"
             />
-          </div>
-
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className="bg-slate-950 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:border-brand-orange"
-          >
+          </label>
+          <label>Status
+          <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
             <option value="All">All Statuses</option>
             <option value="New">New</option>
             <option value="In Review">In Review</option>
@@ -99,8 +91,15 @@ export default function InquiriesManager() {
             <option value="Approved">Approved</option>
             <option value="Archived">Archived</option>
           </select>
-        </div>
+          </label>
       </div>
+
+      {inquiries.length > 0 && <div className="space-y-3">
+        <label className="block">RFQ quotations <select className="ml-2 rounded border border-slate-600 bg-steel-950 px-2 py-1" value={quoteInquiry} onChange={event=>setQuoteInquiry(event.target.value)}>
+          <option value="">Choose an inquiry</option>{inquiries.map(inquiry=><option key={inquiry.id} value={inquiry.id}>{inquiry.rfq_number} · {inquiry.company_name || inquiry.customer_name}</option>)}
+        </select></label>
+        {inquiries.filter(inquiry=>String(inquiry.id)===quoteInquiry).map(inquiry=><RfqQuotations key={inquiry.id} inquiry={inquiry} />)}
+      </div>}
 
       {loading ? (
         <div className="text-center py-12 text-slate-500 text-sm">Loading RFQs from PostgreSQL...</div>
@@ -116,7 +115,7 @@ export default function InquiriesManager() {
               <div className="space-y-2 flex-1">
                 <div className="flex items-center space-x-3">
                   <span className="font-mono font-bold text-brand-orange text-sm">{inq.rfq_number}</span>
-                  <span className={`text-[10px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded border ${getStatusColor(inq.status)}`}>
+                  <span className="office-record-status" data-state={inq.status}>
                     {inq.status}
                   </span>
                   <span className="text-[11px] text-slate-500 font-mono">
@@ -128,7 +127,10 @@ export default function InquiriesManager() {
                   <div className="flex items-center space-x-1.5 text-white font-bold">
                     <User className="w-3.5 h-3.5 text-slate-400" />
                     <span>{inq.customer_name}</span>
-                    <span className="text-slate-400 font-normal">({inq.company_name})</span>
+                    {inq.company_name && <span className="text-slate-400 font-normal">({inq.company_name})</span>}
+                    {inq.customer_type && (
+                      <span className="font-normal capitalize text-slate-400">{inq.customer_type}</span>
+                    )}
                   </div>
 
                   <div className="flex items-center space-x-1.5 text-slate-300">
@@ -157,10 +159,27 @@ export default function InquiriesManager() {
                   </div>
                 </div>
 
+                {inq.gst_registered != null && (
+                  <p className="text-xs text-slate-300">
+                    {inq.gst_registered ? `GSTIN: ${inq.gstin}` : 'GST registration: No'}
+                  </p>
+                )}
+
                 {inq.specifications_notes && (
                   <p className="text-xs text-slate-400 italic bg-slate-950/40 p-2 rounded">
                     "{inq.specifications_notes}"
                   </p>
+                )}
+
+                {inq.drawing_filename && (
+                  <button
+                    type="button"
+                    onClick={() => handleDownloadDrawing(inq)}
+                    className="inline-flex max-w-full items-center gap-2 text-xs font-medium text-brand-orange hover:underline"
+                  >
+                    <Download className="h-4 w-4 shrink-0" />
+                    <span className="break-all">Download drawing · {inq.drawing_filename}</span>
+                  </button>
                 )}
 
                 {inq.admin_notes && (
@@ -244,7 +263,7 @@ export default function InquiriesManager() {
           </div>
         </div>
       )}
-    </div>
+    </section>
   );
 }
 

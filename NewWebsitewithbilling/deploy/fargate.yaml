@@ -1,0 +1,101 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Fargate service behind an existing ALB HTTPS listener. Review the change set before executing.
+Parameters:
+  Cluster: {Type: String}
+  Image: {Type: String}
+  Vpc: {Type: 'AWS::EC2::VPC::Id'}
+  PrivateSubnets: {Type: 'List<AWS::EC2::Subnet::Id>'}
+  TaskSecurityGroup: {Type: 'AWS::EC2::SecurityGroup::Id'}
+  ExecutionRole: {Type: String}
+  Listener: {Type: String}
+  BootstrapHost: {Type: String}
+  IngressDNS: {Type: String}
+  LoadBalancerArn: {Type: String, Default: ''}
+  WebAclArn: {Type: String, Default: ''}
+  Priority: {Type: Number}
+  SecretArn: {Type: String}
+  PublicBucket: {Type: String}
+  PrivateBucket: {Type: String}
+  R2Endpoint: {Type: String}
+  Environment: {Type: String, Default: production}
+  MultiCompany: {Type: String, Default: 'false', AllowedValues: ['true','false']}
+  MultiWebsite: {Type: String, Default: 'false', AllowedValues: ['true','false']}
+Conditions:
+  AssociateWaf: !And [!Not [!Equals [!Ref WebAclArn, '']], !Not [!Equals [!Ref LoadBalancerArn, '']]]
+Resources:
+  WafAssociation:
+    Type: AWS::WAFv2::WebACLAssociation
+    Condition: AssociateWaf
+    Properties: {ResourceArn: !Ref LoadBalancerArn, WebACLArn: !Ref WebAclArn}
+  Logs:
+    Type: AWS::Logs::LogGroup
+    Properties: {RetentionInDays: 30}
+  Target:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      VpcId: !Ref Vpc
+      Port: 5000
+      Protocol: HTTP
+      TargetType: ip
+      HealthCheckPath: /api/v1/health
+  BootstrapRule:
+    Type: AWS::ElasticLoadBalancingV2::ListenerRule
+    Properties:
+      ListenerArn: !Ref Listener
+      Priority: !Ref Priority
+      Conditions: [{Field: host-header, Values: [!Ref BootstrapHost]}]
+      Actions: [{Type: forward, TargetGroupArn: !Ref Target}]
+  Task:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      Cpu: '512'
+      Memory: '1024'
+      NetworkMode: awsvpc
+      RequiresCompatibilities: [FARGATE]
+      ExecutionRoleArn: !Ref ExecutionRole
+      ContainerDefinitions:
+        - Name: app
+          Image: !Ref Image
+          Essential: true
+          PortMappings: [{ContainerPort: 5000}]
+          LogConfiguration:
+            LogDriver: awslogs
+            Options:
+              awslogs-group: !Ref Logs
+              awslogs-region: !Ref AWS::Region
+              awslogs-stream-prefix: app
+          Environment:
+            - {Name: DEFAULT_DOMAIN, Value: !Ref BootstrapHost}
+            - {Name: DOMAIN_INGRESS, Value: !Ref IngressDNS}
+            - {Name: APP_ENV, Value: !Ref Environment}
+            - {Name: TRUST_INGRESS, Value: 'true'}
+            - {Name: MULTI_COMPANY, Value: !Ref MultiCompany}
+            - {Name: MULTI_WEBSITE, Value: !Ref MultiWebsite}
+            - {Name: R2_ENDPOINT, Value: !Ref R2Endpoint}
+            - {Name: R2_PUBLIC_BUCKET, Value: !Ref PublicBucket}
+            - {Name: R2_PRIVATE_BUCKET, Value: !Ref PrivateBucket}
+          Secrets:
+            - {Name: PG_CA_PEM, ValueFrom: !Sub '${SecretArn}:PG_CA_PEM::'}
+            - {Name: AUTH_SECRET, ValueFrom: !Sub '${SecretArn}:AUTH_SECRET::'}
+            - {Name: DATABASE_URL, ValueFrom: !Sub '${SecretArn}:DATABASE_URL::'}
+            - {Name: ADMIN_EMAIL, ValueFrom: !Sub '${SecretArn}:ADMIN_EMAIL::'}
+            - {Name: ADMIN_PASSWORD, ValueFrom: !Sub '${SecretArn}:ADMIN_PASSWORD::'}
+            - {Name: R2_ACCESS_KEY_ID, ValueFrom: !Sub '${SecretArn}:R2_ACCESS_KEY_ID::'}
+            - {Name: R2_SECRET_ACCESS_KEY, ValueFrom: !Sub '${SecretArn}:R2_SECRET_ACCESS_KEY::'}
+  Service:
+    Type: AWS::ECS::Service
+    DependsOn: BootstrapRule
+    Properties:
+      Cluster: !Ref Cluster
+      TaskDefinition: !Ref Task
+      DesiredCount: 2
+      LaunchType: FARGATE
+      PlatformVersion: LATEST
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          Subnets: !Ref PrivateSubnets
+          SecurityGroups: [!Ref TaskSecurityGroup]
+          AssignPublicIp: DISABLED
+      LoadBalancers: [{ContainerName: app, ContainerPort: 5000, TargetGroupArn: !Ref Target}]
+Outputs:
+  TargetGroup: {Value: !Ref Target}

@@ -1,0 +1,20 @@
+// Pages du gabarit AdminLTE : Bootstrap 5 est déjà fourni par AdminLTE 4
+// (adminlte.min.css). Le recompiler ici le chargerait une seconde fois, avec
+// d'autres couleurs, et écraserait les règles d'AdminLTE (ex. .btn-teal).
+// Les pages hors AdminLTE utilisent resources/sass/standalone.scss.
+@import 'file-manager';
+@import 'guides';
+@import 'import-wizard';
+@import 'load-planning';
+@import 'task-statu';
+
+// Ligne de tableau Blade cliquable (resources/js/lib/rowLink.js)
+tr[data-row-href] {
+    cursor: pointer;
+}
+
+// Tableau de bord : la poignée de redimensionnement passe au-dessus du contenu
+// du widget (le pied « Voir détail » des cartes est en z-index 10).
+.react-grid-item > .react-resizable-handle {
+    z-index: 20;
+}

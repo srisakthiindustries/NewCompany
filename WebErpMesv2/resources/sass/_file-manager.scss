@@ -1,0 +1,236 @@
+//
+// Unified document manager (resources/js/components/files)
+//
+// Kept deliberately small: everything that Bootstrap/AdminLTE already provides
+// is reused, and only the drop area and the viewer panes need custom rules.
+//
+
+.wem-dropzone {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 170px;
+    padding: 1.25rem 1rem;
+    border: 2px dashed var(--bs-border-color);
+    border-radius: .5rem;
+    background-color: var(--bs-tertiary-bg);
+    color: var(--bs-secondary-color);
+    text-align: center;
+    cursor: pointer;
+    transition: border-color .15s ease-in-out, background-color .15s ease-in-out;
+
+    &:hover,
+    &:focus {
+        border-color: var(--bs-primary);
+        background-color: rgba(var(--bs-primary-rgb), .06);
+        outline: none;
+    }
+
+    &.is-over {
+        border-color: var(--bs-success);
+        background-color: rgba(var(--bs-success-rgb), .1);
+        color: var(--bs-success-text-emphasis);
+    }
+
+    &.is-busy {
+        cursor: progress;
+        border-style: solid;
+    }
+}
+
+.wem-dropzone-form {
+    label {
+        font-weight: 600;
+        color: var(--bs-body-color);
+        margin-bottom: .15rem;
+    }
+}
+
+.wem-file-manager {
+    .list-group-item {
+        cursor: pointer;
+        border-radius: .25rem;
+        margin-bottom: .25rem;
+        border: 1px solid transparent;
+        background-color: var(--bs-tertiary-bg);
+
+        &:hover {
+            background-color: var(--bs-secondary-bg);
+        }
+
+        &.active-file {
+            background-color: rgba(var(--bs-primary-rgb), .1);
+            border-color: rgba(var(--bs-primary-rgb), .35);
+            border-left: 3px solid var(--bs-primary);
+        }
+    }
+
+    &__list-header {
+        gap: .5rem;
+
+        h6 {
+            font-size: .8rem;
+            letter-spacing: .02em;
+        }
+    }
+
+    .min-width-0 {
+        min-width: 0;
+    }
+}
+
+.wem-viewer-placeholder {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 320px;
+    padding: 2rem 1rem;
+    background-color: var(--bs-tertiary-bg);
+    border: 1px dashed var(--bs-border-color);
+    border-radius: .5rem;
+}
+
+.wem-viewer {
+    // Couleur de fond du canevas 3D, relue par Viewer3D. Chaque écran peut la
+    // redéfinir pour que la scène se fonde dans la carte qui l'accueille.
+    --wem-viewer-bg: var(--bs-tertiary-bg);
+
+    canvas {
+        display: block;
+        border-radius: .25rem;
+    }
+}
+
+.wem-viewer-pane {
+    position: relative;
+    overflow: hidden;
+    height: 620px;
+    background-color: var(--wem-viewer-bg, var(--bs-tertiary-bg));
+    border-radius: .25rem;
+
+    img {
+        position: absolute;
+        top: 0;
+        left: 0;
+    }
+}
+
+.wem-viewer-overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background-color: rgba(var(--bs-tertiary-bg-rgb), .88);
+    color: var(--bs-secondary-color);
+    text-align: center;
+    padding: 1rem;
+}
+
+// Programme ISO (GcodeViewer) : texte du programme à côté du parcours.
+.wem-gcode-list {
+    overflow: auto;
+    font-family: var(--bs-font-monospace);
+    font-size: .78rem;
+    background-color: var(--bs-body-bg);
+    border: 1px solid var(--bs-border-color);
+    border-radius: .25rem;
+}
+
+.wem-gcode-row {
+    position: absolute;
+    left: 0;
+    right: 0;
+    display: flex;
+    align-items: center;
+    white-space: pre;
+    cursor: pointer;
+
+    &:hover {
+        background-color: var(--bs-tertiary-bg);
+    }
+
+    &.is-selected {
+        background-color: var(--bs-primary-bg-subtle);
+        color: var(--bs-primary-text-emphasis);
+    }
+
+    &.is-ahead {
+        opacity: .45;
+    }
+}
+
+.wem-gcode-num {
+    flex: 0 0 3.5rem;
+    padding-right: .5rem;
+    text-align: right;
+    color: var(--bs-secondary-color);
+    user-select: none;
+}
+
+.wem-gcode-code {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.wem-gcode-swatch {
+    display: inline-block;
+    width: 1.25rem;
+    height: 3px;
+    margin-right: .35rem;
+    vertical-align: middle;
+
+    &.is-feed { background-color: #1f5fd6; }
+    &.is-rapid { background-color: #f28c28; }
+}
+
+// Aperçu d'un tableur (SheetViewer) : en-têtes de lignes et de colonnes figés.
+.wem-sheet-pane {
+    overflow: auto;
+    max-height: 620px;
+    border: 1px solid var(--bs-border-color);
+    border-radius: 0 0 .25rem .25rem;
+}
+
+.wem-sheet {
+    width: max-content;
+    min-width: 100%;
+    border-style: hidden;
+
+    td {
+        white-space: pre;
+        max-width: 24rem;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    thead th {
+        position: sticky;
+        top: 0;
+        z-index: 2;
+        background-color: var(--bs-tertiary-bg);
+    }
+
+    tbody th,
+    .wem-sheet-corner {
+        position: sticky;
+        left: 0;
+        z-index: 1;
+        background-color: var(--bs-tertiary-bg);
+    }
+
+    .wem-sheet-corner {
+        z-index: 3;
+    }
+}
+
+// Corps texte d'un e-mail sans HTML (MailViewer).
+.wem-mail-text {
+    overflow: auto;
+    white-space: pre-wrap;
+    word-break: break-word;
+    background-color: var(--bs-body-bg);
+}

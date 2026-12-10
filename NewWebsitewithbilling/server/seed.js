@@ -1,9 +1,11 @@
-import bcrypt from 'bcryptjs';
-import { query, initializeDatabase } from './db.js';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { pool } from './db.js';
+import { initializePlatform } from './platform.js';
 
 export async function seedInitialData() {
-  try {
-    await initializeDatabase();
+  await initializePlatform({referenceImport:async client=>{
+    const query=(sql,params)=>client.query(sql,params);
 
     // 1. Check & Seed Company Settings
     const compRes = await query('SELECT COUNT(*) FROM company_settings');
@@ -257,157 +259,8 @@ export async function seedInitialData() {
       }
     }
 
-    // 6. Check & Seed Admin User (username: admin, pass: Beon@994182)
-    const adminRes = await query("SELECT COUNT(*) FROM admin_users WHERE username = 'admin'");
-    if (parseInt(adminRes.rows[0].count, 10) === 0) {
-      console.log('[Seed] Creating default admin user (admin / Beon@994182)...');
-      const salt = await bcrypt.genSalt(10);
-      const hash = await bcrypt.hash('Beon@994182', salt);
-      await query(`
-        INSERT INTO admin_users (username, email, password_hash, role, full_name)
-        VALUES ('admin', 'admin@srisakthiindustries.com', $1, 'superadmin', 'Managing Director - Sri Sakthi Industries')
-      `, [hash]);
-    }
-
-    // 7. Check & Seed Billing Customers
-    const custRes = await query('SELECT COUNT(*) FROM billing_customers');
-    if (parseInt(custRes.rows[0].count, 10) === 0) {
-      console.log('[Seed] Creating default billing customers...');
-      await query(`
-        INSERT INTO billing_customers (
-          customer_name, company_name, gstin, email, phone,
-          billing_address, shipping_address, state, state_code
-        ) VALUES 
-        (
-          'Mr. R. Sundaram (Plant Head)',
-          'Lucas TVS Precision Components Ltd',
-          '33AABCL1234K1ZV',
-          'purchase@lucastvs.com',
-          '+91 44 2625 1200',
-          'Padi Industrial Area, Chennai - 600050',
-          'Lucas TVS Plant 2, Irungattukottai, SIPCOT Industrial Park - 602105',
-          'Tamil Nadu',
-          '33'
-        ),
-        (
-          'Mr. Arvind Kumar (DGM Sourcing)',
-          'Sundram Fasteners Automotive Division',
-          '33AAACS5678J1Z0',
-          'arvind.k@sundram.com',
-          '+91 44 2855 5000',
-          '98-A, VII Floor, Dr. Radhakrishnan Salai, Mylapore, Chennai - 600004',
-          'Sundram Fasteners Special Components Plant, Aviur - 626115',
-          'Tamil Nadu',
-          '33'
-        ),
-        (
-          'Mr. K. Vignesh (Senior Manager Quality)',
-          'Brakes India Private Limited',
-          '33AAACB9876H1ZR',
-          'vignesh.k@brakesindia.co.in',
-          '+91 44 2625 8161',
-          'Padi, Chennai - 600050, Tamil Nadu',
-          'Brakes India Foundry & Machining Division, Sholinghur - 631102',
-          'Tamil Nadu',
-          '33'
-        );
-      `);
-    }
-
-    // 8. Check & Seed Sample Invoices
-    const invRes = await query('SELECT COUNT(*) FROM billing_invoices');
-    if (parseInt(invRes.rows[0].count, 10) === 0) {
-      console.log('[Seed] Creating initial sample invoice...');
-      const sampleItems = JSON.stringify([
-        {
-          item_desc: 'CNC Turn-Milled Spline Shaft (EN24 Hardened 52 HRC)',
-          hsn_sac: '8483',
-          quantity: 250,
-          uom: 'NOS',
-          rate: 480.00,
-          taxable_amount: 120000.00,
-          gst_rate: 18.00,
-          cgst_amount: 10800.00,
-          sgst_amount: 10800.00,
-          igst_amount: 0.00,
-          total: 141600.00
-        },
-        {
-          item_desc: 'Precision Traub Turned Brass Bushing (CuZn39Pb3)',
-          hsn_sac: '8482',
-          quantity: 1200,
-          uom: 'NOS',
-          rate: 32.50,
-          taxable_amount: 39000.00,
-          gst_rate: 18.00,
-          cgst_amount: 3510.00,
-          sgst_amount: 3510.00,
-          igst_amount: 0.00,
-          total: 46020.00
-        }
-      ]);
-
-      await query(`
-        INSERT INTO billing_invoices (
-          invoice_number, invoice_date, due_date, challan_number, customer_id,
-          customer_name, customer_gstin, billing_address, place_of_supply,
-          items, subtotal, cgst_rate, total_cgst, sgst_rate, total_sgst,
-          round_off, grand_total, amount_in_words, payment_status, notes
-        ) VALUES (
-          'SSI/INV/2026-27/0042',
-          CURRENT_DATE,
-          CURRENT_DATE + INTERVAL '30 days',
-          'DC/2026/0189',
-          1,
-          'Lucas TVS Precision Components Ltd',
-          '33AABCL1234K1ZV',
-          'Padi Industrial Area, Chennai - 600050',
-          'Tamil Nadu (33)',
-          $1,
-          159000.00,
-          9.00,
-          14310.00,
-          9.00,
-          14310.00,
-          0.00,
-          187620.00,
-          'Rupees One Lakh Eighty-Seven Thousand Six Hundred Twenty Only',
-          'Paid',
-          'Supplied against Purchase Order PO-LTVS-2026-889. MTC & PPAP Level 3 reports attached.'
-        );
-      `, [sampleItems]);
-    }
-
-    // 9. Check & Seed Sample Inquiries
-    const inqRes = await query('SELECT COUNT(*) FROM quote_inquiries');
-    if (parseInt(inqRes.rows[0].count, 10) === 0) {
-      console.log('[Seed] Creating initial quote inquiry...');
-      await query(`
-        INSERT INTO quote_inquiries (
-          rfq_number, customer_name, company_name, email, phone,
-          service_type, material_preference, estimated_quantity, target_date,
-          specifications_notes, status, admin_notes
-        ) VALUES (
-          'RFQ-2026-1001',
-          'Arun Kumar',
-          'Apex Automotive Subsystems',
-          'arun@apexauto.in',
-          '+91 98400 99881',
-          'CNC Turning & Turn-Mill',
-          'Stainless Steel 316L',
-          '5,000 Pcs/Month',
-          'Immediate (Within 15 days)',
-          'Requires 2D & 3D STEP file quotation for high-pressure fuel injector adapters with 0.008mm bore concentricity.',
-          'In Review',
-          'Drawings evaluated by design lead. Quote sent for 5,000 batch.'
-        );
-      `);
-    }
-
-    console.log('[Seed] Database initialization and seeding completed successfully!');
-  } catch (err) {
-    console.error('[Seed] Error seeding data:', err);
-    throw err;
-  }
+  }});
 }
-
+if (process.argv[1] && path.resolve(process.argv[1])===fileURLToPath(import.meta.url)) {
+  try { await seedInitialData(); } finally { await pool.end(); }
+}

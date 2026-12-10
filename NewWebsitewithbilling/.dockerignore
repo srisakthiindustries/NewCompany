@@ -1,0 +1,14 @@
+.git
+.env*
+.aws
+.codex
+.agents
+node_modules
+dist
+.next
+db_data
+*.sql
+!server/*.sql
+*.dump
+*.log
+public/uploads

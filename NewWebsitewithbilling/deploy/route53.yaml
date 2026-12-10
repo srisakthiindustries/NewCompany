@@ -1,0 +1,24 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Optional approved Route 53 records for a new hostname. Review conflicts before creating.
+Parameters:
+  HostedZone: {Type: String}
+  Host: {Type: String}
+  Token: {Type: String}
+  IngressDNS: {Type: String}
+  IngressZone: {Type: String}
+Resources:
+  Ownership:
+    Type: AWS::Route53::RecordSet
+    Properties:
+      HostedZoneId: !Ref HostedZone
+      Name: !Sub '_website-verification.${Host}'
+      Type: TXT
+      TTL: '300'
+      ResourceRecords: [!Sub '"${Token}"']
+  Address:
+    Type: AWS::Route53::RecordSet
+    Properties:
+      HostedZoneId: !Ref HostedZone
+      Name: !Ref Host
+      Type: A
+      AliasTarget: {DNSName: !Ref IngressDNS, HostedZoneId: !Ref IngressZone, EvaluateTargetHealth: true}

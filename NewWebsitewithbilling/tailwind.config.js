@@ -1,7 +1,7 @@
 /** @type {import('tailwindcss').Config} */
 export default {
   content: [
-    "./index.html",
+    "./pages/**/*.{js,jsx}",
     "./src/**/*.{js,ts,jsx,tsx}",
   ],
   theme: {
@@ -21,15 +21,15 @@ export default {
           950: '#020617',
         },
         brand: {
-          orange: '#ff6b00',
+          orange: 'rgb(var(--primary, 255 107 0) / <alpha-value>)',
           darkOrange: '#e05a00',
-          amber: '#f59e0b',
-          blue: '#0284c7',
+          amber: 'rgb(var(--accent, 245 158 11) / <alpha-value>)',
+          blue: 'rgb(var(--secondary, 2 132 199) / <alpha-value>)',
           darkBlue: '#0369a1',
         }
       },
       fontFamily: {
-        sans: ['Plus Jakarta Sans', 'Inter', 'system-ui', 'sans-serif'],
+        sans: ['var(--font, Plus Jakarta Sans)', 'Inter', 'system-ui', 'sans-serif'],
         mono: ['JetBrains Mono', 'Fira Code', 'monospace'],
       }
     },

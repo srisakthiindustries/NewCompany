@@ -2,6 +2,9 @@ import express from 'express';
 import { query } from '../db.js';
 import { authenticateAdmin } from '../middleware/auth.js';
 
+import { configuration, published } from '../cms.js';
+import { companyTransaction } from '../erp-access.js';
+import { websiteSchema } from '../platform.js';
 const router = express.Router();
 
 // Public: Get all content in one payload for ultra-fast landing page rendering
@@ -15,9 +18,14 @@ router.get('/', async (req, res) => {
       query('SELECT * FROM machinery_equipment ORDER BY sort_order ASC, id ASC'),
     ]);
 
+    const config=await configuration(req.site.websiteId);
     return res.json({
       success: true,
-      company: companyRes.rows[0] || {},
+      company: Object.fromEntries(Object.entries(companyRes.rows[0] || {}).filter(([key])=>!key.startsWith('bank_') && key!=='pan')),
+      config,
+      pages: await published(req.site.websiteId),
+      canonical: req.site.canonical,
+      referenceLayout: Boolean(config.settings?.reference_copy && heroRes.rows[0]),
       hero: heroRes.rows[0] || {},
       about: aboutRes.rows[0] || {},
       services: servicesRes.rows || [],
@@ -29,8 +37,19 @@ router.get('/', async (req, res) => {
   }
 });
 
+router.get('/company', authenticateAdmin, async (req,res,next)=>{
+  try { res.json((await query('SELECT * FROM company_settings ORDER BY id LIMIT 1')).rows[0] || {}); }
+  catch(err){next(err);}
+});
+
 // Admin: Update Company Settings (Company Name, Logo, Address, Contact, GST, etc.)
 router.put('/company', authenticateAdmin, async (req, res) => {
+  for(const field of ['logo_url','favicon_url']){
+    const value=req.body[field];
+    if(value && (typeof value!=='string' || !/^(?:https?:\/\/|\/(?!\/))/.test(value) || value.includes('\\'))){
+      return res.status(400).json({message:'Use an absolute HTTP(S) URL or a relative asset path'});
+    }
+  }
   const {
     company_name, tagline, logo_url, favicon_url, phone_primary, phone_secondary,
     email_primary, email_sales, address_line1, address_line2, city, state, postal_code,
@@ -220,9 +239,9 @@ router.put('/about', authenticateAdmin, async (req, res) => {
 });
 
 // --- Services & Products CRUD ---
-router.get('/services', async (req, res) => {
+router.get('/services', (req,res,next)=>req.headers.authorization ? authenticateAdmin(req,res,next) : next(), async (req, res) => {
   try {
-    const result = await query('SELECT * FROM services_products ORDER BY sort_order ASC, id ASC');
+    const result = await query('SELECT * FROM services_products WHERE is_active OR $1 ORDER BY sort_order ASC, id ASC',[Boolean(req.user)]);
     return res.json({ success: true, data: result.rows });
   } catch (err) {
     return res.status(500).json({ success: false, error: err.message });
@@ -366,7 +385,15 @@ router.put('/machinery/:id', authenticateAdmin, async (req, res) => {
 router.delete('/machinery/:id', authenticateAdmin, async (req, res) => {
   const { id } = req.params;
   try {
-    await query('DELETE FROM machinery_equipment WHERE id = $1', [id]);
+    const schema = websiteSchema(req.site.websiteId);
+    const removed = await companyTransaction(req.site, async client => {
+      await client.query(`SELECT id FROM ${schema}.machinery_equipment WHERE id=$1 FOR UPDATE`, [id]);
+      const use = await client.query('SELECT 1 FROM erp_job_cards WHERE website_id=$1 AND machine_id=$2 LIMIT 1', [req.site.websiteId,id]);
+      if (use.rowCount) return false;
+      await client.query(`DELETE FROM ${schema}.machinery_equipment WHERE id=$1`, [id]);
+      return true;
+    });
+    if (!removed) return res.status(409).json({ success: false, message: 'Set the machine out of service to retain its job card history' });
     return res.json({ success: true, message: 'Machine deleted' });
   } catch (err) {
     return res.status(500).json({ success: false, error: err.message });
