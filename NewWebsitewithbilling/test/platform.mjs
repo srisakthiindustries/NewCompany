@@ -26,6 +26,8 @@ Object.assign(process.env, {
   PORTAL_EMAIL_FROM: '',
   AUTH_SECRET: randomBytes(32).toString('hex')
 });
+for (const name of ['R2_ENDPOINT','R2_ACCOUNT_ID','R2_ACCESS_KEY_ID','R2_SECRET_ACCESS_KEY','R2_PUBLIC_BUCKET','R2_PRIVATE_BUCKET'])
+  process.env[name] = '';
 const { pool } = await import('../server/db.js');
 const { initializePlatform } = await import('../server/platform.js');
 const { default: app } = await import('../server/index.js');
@@ -339,18 +341,19 @@ try {
     email: 'vendor@example.test',
     password: 'vendor-test-password'
   };
-  await post('upload/accounts', acct);
+  await post('upload/accounts', { email: acct.email, role: acct.role }, 503);
   const requestPortalCode = (username, password, status = 202) => call('/api/v1/auth/login', {
     method: 'POST', body: { username, password }, status
   });
   const verifyPortalCode = (challengeId, code, status = 200) => call('/api/v1/auth/verify-email', {
     method: 'POST', body: { challengeId, code }, status
   });
-  await requestPortalCode(acct.email, acct.password, 503);
   process.env.PORTAL_EMAIL_RESEND_API_KEY = 'fixture-mail-key';
   process.env.PORTAL_EMAIL_FROM = 'Portal <portal@example.test>';
   const sentCodes = new Map();
+  const sentInvites = new Map();
   const usedMailKeys = new Set();
+  let failNextPortalEmail = false;
   mock.method(globalThis, 'fetch', async (url, options) => {
     assert.equal(url, 'https://api.resend.com/emails');
     assert.equal(options.headers.Authorization, 'Bearer fixture-mail-key');
@@ -361,9 +364,49 @@ try {
     assert.ok(message.to[0].endsWith('@example.test'));
     assert.ok(!usedMailKeys.has(challengeId));
     usedMailKeys.add(challengeId);
-    sentCodes.set(challengeId, message.text.match(/\b\d{6}\b/)[0]);
+    if (failNextPortalEmail) {
+      failNextPortalEmail = false;
+      return Response.json({ message: 'Fixture send failure' }, { status: 503 });
+    }
+    if (options.headers['Idempotency-Key'].startsWith('portal-invite/')) {
+      const link = new URL(message.text.match(/https?:\/\/[^\s]+/)[0]);
+      assert.equal(link.pathname, '/portal-invitation');
+      assert.equal(link.origin, 'https://' + host);
+      sentInvites.set(message.to[0], link.hash.slice(1));
+    } else sentCodes.set(challengeId, message.text.match(/\b\d{6}\b/)[0]);
     return Response.json({ id: 'fixture-mail-id' });
   });
+  const acceptInvite = (inviteToken, password, status = 200, domain = host) => call('/api/v1/auth/accept-invitation', {
+    method: 'POST', body: { token: inviteToken, password }, domain, status
+  });
+  const inviteAndActivate = async (path, account) => {
+    const invitation = await post(path, { email: account.email, role: account.role });
+    assert.equal(invitation.invitation_status, 'Invited');
+    assert.equal(invitation.token, undefined);
+    const activated = await acceptInvite(sentInvites.get(account.email), account.password);
+    assert.equal(activated.email, account.email);
+    return activated;
+  };
+  const vendorInvite = { email: acct.email, role: acct.role };
+  failNextPortalEmail = true;
+  assert.equal((await post('upload/accounts', vendorInvite)).invitation_status, 'Delivery failed');
+  await requestPortalCode(acct.email, acct.password, 401);
+  await post('upload/accounts', vendorInvite, 429);
+  const ageInvite = () => pool.query(`UPDATE portal_account_invitations
+    SET requested_at=now()-interval '2 minutes' WHERE recipient_email=$1`, [acct.email]);
+  await ageInvite();
+  assert.equal((await post('upload/accounts', vendorInvite)).invitation_status, 'Invited');
+  const oldInvite = sentInvites.get(acct.email);
+  await acceptInvite(oldInvite, acct.password, 410, domain);
+  await acceptInvite(oldInvite, 'short', 400);
+  await ageInvite();
+  await inviteAndActivate('upload/accounts', acct);
+  await acceptInvite(oldInvite, acct.password, 410);
+  await acceptInvite(sentInvites.get(acct.email), acct.password, 410);
+  await post('upload/accounts', vendorInvite, 409);
+  const invitationPage = await websitePage({ host }, '/portal-invitation');
+  assert.equal(invitationPage.status, 200);
+  assert.equal(invitationPage.metadata.noindex, true);
   const portalLogin = async (username, password) => {
     const challenge = await requestPortalCode(username, password);
     assert.equal(challenge.requiresEmailVerification, true);
@@ -392,7 +435,7 @@ try {
     name: 'Stores Annex',
     address: 'Annex address'
   });
-  await post('upload/accounts', {
+  await inviteAndActivate('upload/accounts', {
     email: 'operator@example.test',
     password: 'employee-test-password',
     role: 'employee'
@@ -1429,7 +1472,7 @@ try {
   const newsPage = await websitePage({ host }, '/news');
   assert.equal(newsPage.status, 200);
   assert.equal(newsPage.metadata.title, 'Live news');
-  await post('upload/accounts', {
+  await inviteAndActivate('upload/accounts', {
     email: 'buyer@example.test',
     password: 'customer-test-password',
     role: 'customer'
@@ -1477,7 +1520,7 @@ try {
     token: buyerLogin.token,
     status: 404
   });
-  await post('upload/accounts', {
+  await inviteAndActivate('upload/accounts', {
     email: 'another-buyer@example.test',
     password: 'customer-test-password',
     role: 'customer'
@@ -1549,6 +1592,29 @@ try {
     (await call('/api/v1/upload/documents', { token: login.token }))[0].id,
     file
   );
+  const shareBoundary = 'portal-share-fixture';
+  const shareDocument = (recipient, contents, status = 201) => call('/api/v1/upload', {
+    token, method: 'POST', status, contentType: 'multipart/form-data; boundary=' + shareBoundary,
+    body: Buffer.from(
+      `--${shareBoundary}\r\nContent-Disposition: form-data; name="ownerId"\r\n\r\n${recipient}\r\n` +
+      `--${shareBoundary}\r\nContent-Disposition: form-data; name="visibility"\r\n\r\nprivate\r\n` +
+      `--${shareBoundary}\r\nContent-Disposition: form-data; name="image"; filename="shared-document.pdf"\r\nContent-Type: application/pdf\r\n\r\n${contents}\r\n--${shareBoundary}--\r\n`
+    )
+  });
+  await shareDocument(2147483647, 'restricted content', 400);
+  await shareDocument(account.id, '', 400);
+  await shareDocument(account.id, 'a'.repeat(10 * 1024 * 1024 + 1), 413);
+  const sharedContents = '%PDF-1.4\nprivate portal document';
+  const sharedFile = await shareDocument(account.id, sharedContents);
+  const sharedLink = await call(sharedFile.url, { token: login.token });
+  assert.equal(sharedLink.authenticatedDownload, true);
+  assert.equal(sharedLink.filename, 'shared-document.pdf');
+  assert.ok((await call('/api/v1/upload/documents', { token: login.token })).some((entry) => entry.id === sharedFile.id));
+  assert.equal(await call(sharedLink.url, { token: login.token }), sharedContents);
+  await call(sharedLink.url, { status: 401 });
+  await call(sharedLink.url, { token: buyerLogin.token, status: 404 });
+  await call(sharedFile.url, { token: buyerLogin.token, status: 404 });
+  await call('/api/v1/upload/files/' + sharedFile.id, { status: 404 });
   Object.assign(process.env, {
     R2_ENDPOINT: 'https://storage.example.test',
     R2_ACCESS_KEY_ID: 'test',
@@ -1567,6 +1633,10 @@ try {
     assert.equal(command.input.Bucket, process.env.R2_PRIVATE_BUCKET);
     return {};
   });
+  const r2SharedFile = await shareDocument(account.id, sharedContents);
+  const r2SharedLink = await call(r2SharedFile.url, { token: login.token });
+  assert.equal(new URL(r2SharedLink.url).searchParams.get('X-Amz-Expires'), '120');
+  console.log('PASS: private document sharing in PostgreSQL and R2, upload size limits and recipient-only downloads');
   const boundary = 'erp-fixture-boundary';
   const certificatePath = '/api/v1/compliance/certificates';
   const dates = (await pool.query(`SELECT
@@ -2022,7 +2092,7 @@ try {
   assert.ok(outward.some((row) => row.invoice_number === exportInvoice.invoice_number && row.gstr1 === '6A'));
   const legalPath = 'company/legal';
   const auditorAccount = { email: 'legal-auditor@example.test', password: 'test-auditor-password-27' };
-  await post(`${legalPath}/auditors`, auditorAccount);
+  await inviteAndActivate(`${legalPath}/auditors`, auditorAccount);
   const auditor = await portalLogin(auditorAccount.email, auditorAccount.password);
   assert.equal(auditor.user.role, 'auditor');
   await call('/api/v1/billing/invoices', { token: auditor.token, status: 403 });

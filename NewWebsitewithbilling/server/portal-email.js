@@ -3,10 +3,29 @@ import { query } from './db.js';
 import { fail } from './platform.js';
 import { portalCodeHash, requiresPortalEmail } from './session.js';
 
-export async function sendPortalCode(site, user) {
+export function portalMailer() {
   const key = process.env.PORTAL_EMAIL_RESEND_API_KEY?.trim();
   const from = process.env.PORTAL_EMAIL_FROM?.trim();
   if (!key || !from) throw fail(503, 'Portal email delivery is unavailable. Contact your administrator.');
+  return async ({ recipient, subject, text, idempotencyKey }) => {
+    try {
+      const response = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        redirect: 'error',
+        signal: AbortSignal.timeout(8000),
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key, 'Idempotency-Key': idempotencyKey },
+        body: JSON.stringify({ from, to: [recipient], subject, text })
+      });
+      if (response.ok) return;
+    } catch {
+      // The caller can clean up or present a retry action.
+    }
+    throw fail(503, 'The portal email could not be sent. Try again or contact your administrator.');
+  };
+}
+
+export async function sendPortalCode(site, user) {
+  const mail = portalMailer();
   if (!/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(user.email))
     throw fail(409, 'This account needs a valid email address. Contact your administrator.');
 
@@ -22,21 +41,13 @@ export async function sendPortalCode(site, user) {
   if (!rowCount) throw fail(429, 'A code was requested recently. Wait one minute before requesting another.');
 
   try {
-    const response = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      redirect: 'error',
-      signal: AbortSignal.timeout(8000),
-      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key, 'Idempotency-Key': 'portal-login/' + id },
-      body: JSON.stringify({
-        from, to: [user.email],
-        subject: 'Your ERP portal sign-in code',
-        text: `Your ERP sign-in code is ${code}. It expires in 10 minutes and can be used once. If you did not request this code, you can ignore this email.`
-      })
+    await mail({
+      recipient: user.email, subject: 'Your ERP portal sign-in code', idempotencyKey: 'portal-login/' + id,
+      text: `Your ERP sign-in code is ${code}. It expires in 10 minutes and can be used once. If you did not request this code, you can ignore this email.`
     });
-    if (!response.ok) throw new Error('Portal email provider rejected the request');
-  } catch {
+  } catch (error) {
     await query('DELETE FROM portal_email_challenges WHERE id=$1 AND used_at IS NULL', [id]);
-    throw fail(503, 'The verification email could not be sent. Try again or contact your administrator.');
+    throw error;
   }
   return { requiresEmailVerification: true, challengeId: id, maskedEmail: user.email.replace(/^(.).*(@)/, '$1•••$2') };
 }

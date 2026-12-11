@@ -5,6 +5,7 @@ import { query } from '../db.js';
 import { companyTransaction } from '../erp-access.js';
 import { fail, route } from '../platform.js';
 import { sendPortalCode, consumePortalCode } from '../portal-email.js';
+import { acceptPortalInvitation } from '../portal-invites.js';
 
 const router = express.Router();
 
@@ -26,12 +27,18 @@ router.post('/login', route(async (req, res) => {
   if (typeof username !== 'string' || !username.trim() || typeof password !== 'string' || !password)
     throw fail(400, 'Username and password are required');
   const { rows: [user] } = await query(
-    'SELECT id,username,email,password_hash,role,full_name FROM admin_users WHERE username=$1 OR email=$1',
+    'SELECT id,username,email,password_hash,role,full_name,portal_password_pending FROM admin_users WHERE username=$1 OR email=$1',
     [username.trim()]
   );
-  if (!user || !await bcrypt.compare(password, user.password_hash)) throw fail(401, 'Invalid sign-in credentials');
+  if (!user || user.portal_password_pending || !await bcrypt.compare(password, user.password_hash))
+    throw fail(401, 'Invalid sign-in credentials');
   if (requiresPortalEmail(user.role)) return res.status(202).json(await sendPortalCode(req.site, user));
   return res.json(await companyTransaction(req.site, (client) => completeLogin(client, req, user)));
+}));
+
+router.post('/accept-invitation', route(async (req, res) => {
+  const { token, password } = req.body ?? {};
+  res.json(await acceptPortalInvitation(req.site, token, password));
 }));
 
 router.post('/verify-email', route(async (req, res) => {

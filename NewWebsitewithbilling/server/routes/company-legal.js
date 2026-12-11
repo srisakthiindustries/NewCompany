@@ -1,11 +1,11 @@
 import express from 'express';
 import multer from 'multer';
-import bcrypt from 'bcryptjs';
 import { authenticateUser } from '../session.js';
 import { companyTransaction, recordErpAudit } from '../erp-access.js';
 import { date, id, text } from '../erp-input.js';
 import { fail, route } from '../platform.js';
 import { engineeringFileType } from '../storage.js';
+import { invitePortalAccount, portalAccountList } from '../portal-invites.js';
 import { isGstin, isStateCode } from '../../src/services/gst-treatments.js';
 
 const router = express.Router();
@@ -88,7 +88,7 @@ router.get('/', route(async (req, res) => {
         cb.settings->>'factory_address' AS factory_address,cb.settings->>'jurisdiction' AS jurisdiction
       FROM company_settings c LEFT JOIN public."CompanyBranding" cb ON cb."companyId"=$1 ORDER BY c.id LIMIT 1`, [req.site.companyId]);
     const auditors = req.user.role === 'superadmin' ? (await client.query(
-      "SELECT id,username FROM admin_users WHERE role='auditor' ORDER BY username"
+      portalAccountList, [['auditor']]
     )).rows : [];
     return { entities, revisions, documents, transitions, branches, settings, auditors };
   });
@@ -97,27 +97,7 @@ router.get('/', route(async (req, res) => {
 
 router.post('/auditors', route(async (req, res) => {
   requireApprover(req.user);
-  const email = text(req.body?.email, 'auditor email', true, 100).toLowerCase();
-  const password = req.body?.password;
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || typeof password !== 'string' ||
-      password.length < 12 || Buffer.byteLength(password) > 72)
-    throw fail(400, 'Enter an email and a password of at least 12 characters and up to 72 bytes.');
-  const hash = await bcrypt.hash(password, 12);
-  try {
-    const auditor = await companyTransaction(req.site, async (client) => {
-      const { rows: [account] } = await client.query(
-        "INSERT INTO admin_users(username,email,password_hash,role,full_name) VALUES($1,$1,$2,'auditor',$1) RETURNING id,username",
-        [email, hash]
-      );
-      await recordErpAudit(client, { actorId: req.user.id, action: 'create', entity: 'company_auditor',
-        reference: account.id, updatedValues: account, reason: 'Create Company Master auditor account' });
-      return account;
-    });
-    res.status(201).json(auditor);
-  } catch (error) {
-    if (error.code === '23505') throw fail(409, 'An account already exists with this email.');
-    throw error;
-  }
+  res.status(201).json(await invitePortalAccount(req, 'auditor'));
 }));
 
 router.post('/entities', route(async (req, res) => {

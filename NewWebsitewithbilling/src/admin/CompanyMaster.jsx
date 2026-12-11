@@ -65,9 +65,9 @@ export default function CompanyMaster({ canApprove, auditor = false, onBrandRefr
     setNotice('');
     setBusy(true);
     try {
-      await operation();
+      const messageOverride = await operation();
       setData(await request(path));
-      setNotice(message);
+      setNotice(typeof messageOverride === 'string' ? messageOverride : message);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -87,6 +87,16 @@ export default function CompanyMaster({ canApprove, auditor = false, onBrandRefr
 
   function editRevision() {
     setDraft({ ...revision.profile, ...revision });
+  }
+
+  function inviteAuditor(email, form) {
+    return run(async () => {
+      const result = await request(path + '/auditors', 'POST', { email });
+      form?.reset();
+      return result.invitation_status === 'Delivery failed'
+        ? 'The invitation email could not be sent. You can resend it from this list.'
+        : 'Auditor invitation emailed.';
+    });
   }
 
   function deleteDraft() {
@@ -123,20 +133,17 @@ export default function CompanyMaster({ canApprove, auditor = false, onBrandRefr
         <>
           {canApprove && <details>
             <summary>Auditor accounts</summary>
-            <p>Auditors sign in at /auditor to review legal profiles before owner approval.</p>
-            {data.auditors?.length > 0 && <ul>{data.auditors.map((account) => <li key={account.id}>{account.username}</li>)}</ul>}
+            {data.auditors?.length > 0 && <ul className="space-y-2">{data.auditors.map((account) => <li key={account.id} className="flex flex-wrap items-center gap-2">
+              <span>{account.email} · {account.invitation_status}</span>
+              {account.portal_password_pending && <button type="button" disabled={busy} onClick={() => inviteAuditor(account.email)}>Resend invitation</button>}
+            </li>)}</ul>}
             <form className="flex flex-wrap items-end gap-3" onSubmit={(event) => {
               event.preventDefault();
               const form = event.currentTarget;
-              const body = Object.fromEntries(new FormData(form));
-              run(async () => {
-                await request(path + '/auditors', 'POST', body);
-                form.reset();
-              }, 'Auditor account created.');
+              inviteAuditor(new FormData(form).get('email'), form);
             }}>
               <label>Auditor email <input name="email" type="email" required maxLength={100} autoComplete="off" /></label>
-              <label>Initial password <input name="password" type="password" required minLength={12} maxLength={72} autoComplete="new-password" /></label>
-              <button disabled={busy}>Create auditor account</button>
+              <button disabled={busy}>Send auditor invitation</button>
             </form>
           </details>}
           <div className="flex flex-wrap items-end gap-3">

@@ -113,7 +113,7 @@ app.get('/robots.txt', (req, res) =>
     .type('text')
     .send(
       'User-agent: *\nAllow: /\n' +
-        ['admin', 'api', 'login', 'employee', 'customer', 'vendor', 'auditor']
+        ['admin', 'api', 'login', 'employee', 'customer', 'vendor', 'auditor', 'portal-invitation']
           .map((x) => 'Disallow: /' + x)
           .join('\n') +
         (req.site.canonical

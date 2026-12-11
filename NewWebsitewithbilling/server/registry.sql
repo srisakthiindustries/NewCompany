@@ -92,6 +92,10 @@ CREATE TABLE IF NOT EXISTS "MediaFile" (
 CREATE UNIQUE INDEX IF NOT EXISTS primary_site_domain ON "WebsiteDomain" ("websiteId", environment) WHERE "isPrimary";
 CREATE INDEX IF NOT EXISTS page_publication ON "PageRevision" ("websiteId",slug,"publishAt" DESC);
 ALTER TABLE "MediaFile" ADD COLUMN IF NOT EXISTS "ownerId" integer, ADD COLUMN IF NOT EXISTS filename text;
+CREATE TABLE IF NOT EXISTS "PortalDocumentContent" (
+  "mediaId" UUID PRIMARY KEY REFERENCES "MediaFile"(id) ON DELETE CASCADE,
+  contents BYTEA NOT NULL
+);
 ALTER TABLE "WebsiteDomain" ADD COLUMN IF NOT EXISTS "landingPath" text NOT NULL DEFAULT '/';
 
 CREATE OR REPLACE FUNCTION validate_site_owner() RETURNS trigger LANGUAGE plpgsql AS $$

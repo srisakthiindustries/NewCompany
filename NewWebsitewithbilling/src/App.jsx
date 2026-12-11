@@ -17,6 +17,7 @@ import CompanyHomepage from './components/CompanyHomepage';
 import AdminLogin from './admin/AdminLogin';
 import AdminLayout from './admin/AdminLayout';
 import CompanyMaster from './admin/CompanyMaster';
+import PortalInvitation from './admin/PortalInvitation';
 import { api } from './services/api';
 
 const accountPaths = ['/admin', '/login', '/customer', '/vendor', '/employee', '/auditor'];
@@ -152,7 +153,9 @@ export default function App({ primaryPublicSite, temporaryBrand }) {
     await loadContent();
     setPrivateCompany(await request('content/company'));
   };
-  const internal = accountPaths.includes(location.pathname.replace(/\/$/, ''));
+  const path = location.pathname.replace(/\/$/, '');
+  if (path === '/portal-invitation') return <PortalInvitation company={company} />;
+  const internal = accountPaths.includes(path);
   if (internal && !isAdminView)
     return (
       <AdminLogin

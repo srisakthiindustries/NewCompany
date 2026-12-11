@@ -3,7 +3,7 @@ import { query, siteContext } from './db.js';
 import { resolveRequestSite } from './platform.js';
 import { ensurePlatform } from './ready.js';
 
-const internalPaths = ['/admin', '/login', '/employee', '/customer', '/vendor', '/auditor'];
+const internalPaths = ['/admin', '/login', '/employee', '/customer', '/vendor', '/auditor', '/portal-invitation'];
 
 export async function websitePage(headers, requestUrl) {
   await ensurePlatform();

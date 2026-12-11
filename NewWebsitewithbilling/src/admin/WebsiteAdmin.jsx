@@ -5,12 +5,12 @@ import { Blocks } from '../components/SitePage';
 function useAction() {
   const [message, set] = useState(''),
     [busy, lock] = useState(false);
-  async function run(fn) {
+  async function run(fn, successMessage = 'Saved') {
     lock(true);
     set('');
     try {
       await fn();
-      set('Saved');
+      set(successMessage);
     } catch (e) {
       set(e.message);
     } finally {
@@ -510,13 +510,20 @@ export function PageEditor({ content, refresh }) {
 export function PortalAccounts() {
   const [accounts, set] = useState([]),
     [email, emailSet] = useState(''),
-    [password, pass] = useState(''),
     [role, choose] = useState('employee'),
     [owner, assign] = useState(''),
-    [file, pick] = useState(null),
     state = useAction();
   async function load() {
     set(await request('upload/accounts'));
+  }
+  function sendInvitation(recipient, selectedRole, clearEmail = false) {
+    return state.run(async () => {
+      const result = await request('upload/accounts', 'POST', { email: recipient, role: selectedRole });
+      if (clearEmail) emailSet('');
+      await load();
+      if (result.invitation_status === 'Delivery failed')
+        throw new Error('The invitation email could not be sent. You can resend it from the account list.');
+    }, 'Invitation emailed.');
   }
   useEffect(() => {
     load().catch((e) => state.run(() => Promise.reject(e)));
@@ -528,12 +535,7 @@ export function PortalAccounts() {
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          state.run(async () => {
-            await request('upload/accounts', 'POST', { email, password, role });
-            pass('');
-            emailSet('');
-            await load();
-          });
+          sendInvitation(email, role, true);
         }}
       >
         <Field
@@ -541,13 +543,6 @@ export function PortalAccounts() {
           type="email"
           value={email}
           onChange={emailSet}
-          required
-        />
-        <Field
-          name="Initial password"
-          type="password"
-          value={password}
-          onChange={pass}
           required
         />
         <select
@@ -559,18 +554,31 @@ export function PortalAccounts() {
             <option key={r}>{r}</option>
           ))}
         </select>
-        <button>Create account</button>
+        <button>Send invitation</button>
       </form>
+      {accounts.length > 0 && <div className="office-table-scroll">
+        <table className="office-record-table">
+          <thead><tr><th scope="col">Email</th><th scope="col">Role</th><th scope="col">Access</th><th scope="col">Action</th></tr></thead>
+          <tbody>{accounts.map((account) => <tr key={account.id}>
+            <td>{account.email}</td><td className="capitalize">{account.role}</td><td>{account.invitation_status}</td>
+            <td>{account.portal_password_pending && <button type="button" onClick={() => sendInvitation(account.email, account.role)}>Resend invitation</button>}</td>
+          </tr>)}</tbody>
+        </table>
+      </div>}
       <form
         onSubmit={(e) => {
           e.preventDefault();
+          const form = e.currentTarget;
+          const body = new FormData(form);
           state.run(async () => {
-            const body = new FormData();
-            body.append('image', file);
+            const file = body.get('image');
+            if (!file?.size) throw new Error('Select a file with content.');
+            if (file.size > 10 * 1024 * 1024) throw new Error('The document exceeds the 10 MB upload limit.');
             body.append('visibility', 'private');
             body.append('ownerId', owner);
             await request('upload', 'POST', body);
-          });
+            form.reset();
+          }, 'Document shared with the selected recipient.');
         }}
       >
         <select
@@ -586,7 +594,7 @@ export function PortalAccounts() {
             </option>
           ))}
         </select>
-        <input required type="file" onChange={(e) => pick(e.target.files[0])} />
+        <label>Document (up to 10 MB)<input required type="file" name="image" /></label>
         <button>Share document</button>
       </form>
     </fieldset>

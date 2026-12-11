@@ -6,7 +6,7 @@ import { companySchema, fail, route } from './platform.js';
 export const cms = express.Router();
 const slugPattern = /^(?:\/|\/[a-z0-9]+(?:[-/][a-z0-9]+)*)$/;
 const blocked =
-  /^\/(?:api|admin|login|employee|customer|vendor|auditor|assets|uploads)(?:\/|$)/;
+  /^\/(?:api|admin|login|employee|customer|vendor|auditor|portal-invitation|assets|uploads)(?:\/|$)/;
 export async function published(site) {
   return (
     await pool.query(

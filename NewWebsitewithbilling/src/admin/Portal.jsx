@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { request } from '../services/platform';
+import { api } from '../services/api';
 import { CustomerErpPortal, EmployeeErpPortal } from './ErpPortal';
 import GstConfiguration from './GstConfiguration';
 export default function Portal({ role, company, onLogout }) {
@@ -15,8 +16,21 @@ export default function Portal({ role, company, onLogout }) {
     if (role === 'employee') request('gst/luts').then(setFinance).catch(() => {});
   }, [role]);
   async function download(id) {
+    setError('');
     try {
-      location.assign((await request('upload/documents/' + id)).url);
+      const download = await request('upload/documents/' + id);
+      if (!download.authenticatedDownload) {
+        location.assign(download.url);
+        return;
+      }
+      const response = await fetch('/api/v1/upload/documents/' + id + '/content', { headers: api.authHeaders() });
+      if (!response.ok) throw new Error('The shared document could not be downloaded.');
+      const url = URL.createObjectURL(await response.blob());
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = download.filename || 'shared-document';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (e) {
       setError(e.message);
     }

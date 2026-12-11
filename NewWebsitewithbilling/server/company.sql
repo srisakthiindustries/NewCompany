@@ -76,6 +76,18 @@ CREATE TABLE IF NOT EXISTS portal_email_challenges (
   used_at TIMESTAMPTZ
 );
 
+ALTER TABLE admin_users ADD COLUMN IF NOT EXISTS portal_password_pending BOOLEAN NOT NULL DEFAULT FALSE;
+
+CREATE TABLE IF NOT EXISTS portal_account_invitations (
+  user_id INTEGER PRIMARY KEY REFERENCES admin_users(id) ON DELETE CASCADE,
+  token_hash BYTEA UNIQUE NOT NULL,
+  recipient_email VARCHAR(150) NOT NULL,
+  role VARCHAR(50) NOT NULL,
+  requested_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  sent_at TIMESTAMPTZ,
+  expires_at TIMESTAMPTZ NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS billing_customers (
   id SERIAL PRIMARY KEY,
   customer_name VARCHAR(200) NOT NULL,

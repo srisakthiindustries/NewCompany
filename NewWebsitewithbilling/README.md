@@ -6,6 +6,8 @@ Use Node 22.12 or newer and PostgreSQL 14 or newer. Copy `.env.example` to `.env
 
 Auditor, employee, customer and vendor portal sign-in requires a verification code sent to the account's saved email. Set `PORTAL_EMAIL_RESEND_API_KEY` and `PORTAL_EMAIL_FROM` in the server environment with a Resend key and an address on a verified sending domain. Restart the app after configuring the mail settings. Portal sign-in is available when email delivery is configured.
 
+Invite employee, customer and vendor accounts from **Portal Management → Portal access** and auditor accounts from **Company Master → Auditor accounts**. Recipients have 48 hours to set their password using the invitation link. Resending replaces the previous link. Send invitations from the public ERP address for recipients on other devices. An invitation sent from the local development address links to that same local address.
+
 ```sh
 npm ci
 npm run dev
