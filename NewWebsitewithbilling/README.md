@@ -13,7 +13,9 @@ npm ci
 npm run dev
 ```
 
-Start PostgreSQL before opening `http://localhost:3000/admin`. Next.js serves the site and the API on the same port. Localhost and 127.0.0.1 are enabled in development. For production, run `npm run build` followed by `npm start` and set `DEFAULT_DOMAIN` to the exact preconfigured bootstrap hostname. Restrict connections to the application port to the trusted ingress. Set `TRUST_INGRESS=true` only behind a proxy that overwrites the forwarded protocol header.
+Open `http://localhost:3000/admin` after Next.js reports it is ready. `npm run dev` checks the configured database before it starts Next.js. If the local database is down, it starts the existing PostgreSQL cluster in `db_data/` on the configured port and waits for it to accept the app's connection. Set `POSTGRES_DATA_DIR` if your local cluster lives elsewhere, and set `POSTGRES_BIN` if `pg_ctl` is outside your `PATH` or the standard Windows PostgreSQL installation path. `POSTGRES_BIN` is the directory containing `pg_ctl`. For a fresh setup, initialize a local cluster or configure an existing PostgreSQL service first. A cluster started by this command stays running when Next.js stops.
+
+Next.js serves the site and the API on the same port. Localhost and 127.0.0.1 are enabled in development. For production, run `npm run build` followed by `npm start` and set `DEFAULT_DOMAIN` to the exact preconfigured bootstrap hostname. Restrict connections to the application port to the trusted ingress. Set `TRUST_INGRESS=true` only behind a proxy that overwrites the forwarded protocol header.
 
 The server migrates PostgreSQL under an advisory lock. The first site and company retain the existing public-schema CMS and financial records. New sites have their own catalogue, CMS and form submissions. Additional companies have separate schemas for people, branches, billing and document records. Deploy each environment against its own database and secrets. Back up the database using your established procedure before rolling out the migration.
 
